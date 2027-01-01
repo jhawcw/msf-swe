@@ -4,7 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
-import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime'
+import { PathnameContext, SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime'
 import * as swr from 'swr'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CentreSearch from '~/components/centre-search.tsx'
@@ -50,6 +50,94 @@ afterEach((): void => {
 })
 
 describe('#CentreSearch', (): void => {
+  it('adds and restores comparison selections without changing search, filters, or page', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: { ...result, centres: [result.centres[0], { ...result.centres[0], id: 2, name: 'Second Centre' }] },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    const view = render(
+      <AppRouterContext.Provider value={router}>
+        <PathnameContext.Provider value='/'>
+          <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2&language=malay&spark=yes')}>
+            <CentreSearch />
+          </SearchParamsContext.Provider>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('button', { name: 'Compare centres' })).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: 'Compare Nurture Infant Pte Ltd' }))
+    expect(router.replace).toHaveBeenLastCalledWith('/?q=Bedok&page=2&language=malay&spark=yes&compare=1', { scroll: false })
+    view.rerender(
+      <AppRouterContext.Provider value={router}>
+        <PathnameContext.Provider value='/'>
+          <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2&language=malay&spark=yes&compare=1')}>
+            <CentreSearch />
+          </SearchParamsContext.Provider>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Compare Nurture Infant Pte Ltd' })).toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: 'Compare Second Centre' }))
+    expect(router.replace).toHaveBeenLastCalledWith('/?q=Bedok&page=2&language=malay&spark=yes&compare=1%2C2', { scroll: false })
+    view.rerender(
+      <AppRouterContext.Provider value={router}>
+        <PathnameContext.Provider value='/'>
+          <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2&language=malay&spark=yes&compare=1,2')}>
+            <CentreSearch />
+          </SearchParamsContext.Provider>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('link', { name: 'Compare centres' })).toHaveAttribute(
+      'href',
+      '/compare?q=Bedok&page=2&language=malay&spark=yes&compare=1%2C2',
+    )
+    await user.click(screen.getByRole('button', { name: 'Tampines' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Tampines&language=malay&spark=yes&compare=1%2C2', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&compare=1%2C2', { scroll: false })
+  })
+
+  it('caps selection at three while allowing removal and clearing without resetting the search page', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: {
+        ...result,
+        centres: [
+          result.centres[0],
+          { ...result.centres[0], id: 2, name: 'Second Centre' },
+          { ...result.centres[0], id: 3, name: 'Third Centre' },
+          { ...result.centres[0], id: 4, name: 'Fourth Centre' },
+        ],
+      },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <PathnameContext.Provider value='/'>
+          <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2&compare=1,2,3')}>
+            <CentreSearch />
+          </SearchParamsContext.Provider>
+        </PathnameContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('checkbox', { name: 'Compare Fourth Centre' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Compare Nurture Infant Pte Ltd' })).toBeEnabled()
+    expect(screen.getByText('3 of 3 centres selected. Remove a centre to add another.')).toBeVisible()
+    await user.click(screen.getByRole('checkbox', { name: 'Compare Fourth Centre' }))
+    expect(router.replace).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('checkbox', { name: 'Compare Nurture Infant Pte Ltd' }))
+    expect(router.replace).toHaveBeenLastCalledWith('/?q=Bedok&page=2&compare=2%2C3', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }))
+    expect(router.replace).toHaveBeenLastCalledWith('/?q=Bedok&page=2', { scroll: false })
+  })
   it('restores independent preferences and preserves them across search, area pills, pagination, and programme changes', async (): Promise<void> => {
     const hook = vi.spyOn(swr, 'default').mockReturnValue({
       data: { ...result, centres: [{ ...result.centres[0], sparkCertified: false }] },

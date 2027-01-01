@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { ChangeEvent, FormEvent, ReactElement } from 'react'
 import useSWR from 'swr'
+import { ComparisonToggle, ComparisonTray } from '~/components/centre-comparison-controls.tsx'
+import { fetchCentres } from '~/lib/client/centres.ts'
+import { useCentreComparison } from '~/lib/client/use-centre-comparison.ts'
 import {
   DEFAULT_CENTRE_FILTERS,
   LANGUAGES,
@@ -18,7 +21,6 @@ import {
   VACANCY_STATUSES,
 } from '~/constants/index.ts'
 import type {
-  ApiError,
   CentresSearchResponse,
   CentreSummary,
   Language,
@@ -29,21 +31,10 @@ import type {
   VacancyStatus,
 } from '~/types/index.ts'
 
-const fetchCentres = async (url: string): Promise<CentresSearchResponse> => {
-  const response = await fetch(url)
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Unable to load centres. Please try again.')
-  }
-  const body: CentresSearchResponse | ApiError = await response.json()
-  if (!response.ok || 'error' in body) {
-    throw new Error('error' in body ? body.error : 'Unable to load centres. Please try again.')
-  }
-  return body
-}
-
 const CentreSearch = (): ReactElement => {
   const router = useRouter()
   const params = useSearchParams()
+  const selection = useCentreComparison()
   const query = params.get('q') ?? ''
   const requestedPage = params.get('page') ?? '1'
   const filters: RawCentreFilters = {
@@ -81,6 +72,8 @@ const CentreSearch = (): ReactElement => {
     if (nextFilters.vacancy) nextParams.set('vacancy', nextFilters.vacancy)
     if (nextFilters.language) nextParams.set('language', nextFilters.language)
     if (nextFilters.spark) nextParams.set('spark', nextFilters.spark)
+    const compare = selection.valid ? selection.ids.join(',') : params.get('compare')
+    if (compare) nextParams.set('compare', compare)
     router.push(nextParams.size ? `/?${nextParams}` : '/', { scroll: false })
   }
 
@@ -298,6 +291,7 @@ const CentreSearch = (): ReactElement => {
             </fieldset>
           </div>
 
+          <ComparisonTray selection={selection} centres={data?.centres ?? []} />
           <div className='results-heading'>
             <div>
               <span className='section-kicker'>Your next chapter starts here</span>
@@ -402,6 +396,7 @@ const CentreSearch = (): ReactElement => {
                     >
                       View centre details <ArrowRight size={16} aria-hidden='true' />
                     </Link>
+                    <ComparisonToggle centre={centre} selection={selection} />
                   </li>
                 ))}
               </ul>
