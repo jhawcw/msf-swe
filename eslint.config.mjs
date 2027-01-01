@@ -30,6 +30,7 @@ const eslintConfig = defineConfig([
   },
   {
     rules: {
+      'no-console': 'error',
       'no-restricted-syntax': [
         'error',
         {
