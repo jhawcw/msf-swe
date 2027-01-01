@@ -6,27 +6,14 @@ import { useParams, useSearchParams } from 'next/navigation'
 import type { ReactElement } from 'react'
 import useSWR from 'swr'
 import { SPARK_LABELS } from '~/constants/index.ts'
-import type { ApiError, CentreDetailsError, CentreDetailsResponse, CentrePathParams } from '~/types/index.ts'
-
-const fetchCentreDetails = async (url: string): Promise<CentreDetailsResponse> => {
-  const response = await fetch(url)
-  if (!response.headers.get('content-type')?.includes('application/json')) {
-    throw Object.assign(new Error('Unable to load centre details. Please try again.'), { status: response.status })
-  }
-  const body: CentreDetailsResponse | ApiError = await response.json()
-  if (!response.ok || 'error' in body) {
-    throw Object.assign(new Error('error' in body ? body.error : 'Unable to load centre details. Please try again.'), {
-      status: response.status,
-    })
-  }
-  return body
-}
+import { fetchCentreDetails } from '~/lib/client/centres.ts'
+import type { ApiRequestError, CentreDetailsResponse, CentrePathParams } from '~/types/index.ts'
 
 const CentreDetails = (): ReactElement => {
   const { id } = useParams<CentrePathParams>()
   const params = useSearchParams()
   const backHref = params.size ? `/?${params}` : '/'
-  const { data, error, isLoading, mutate } = useSWR<CentreDetailsResponse, CentreDetailsError>(
+  const { data, error, isLoading, mutate } = useSWR<CentreDetailsResponse, ApiRequestError>(
     `/api/centres/${encodeURIComponent(id)}`,
     fetchCentreDetails,
     { shouldRetryOnError: false, revalidateOnFocus: false },

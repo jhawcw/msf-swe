@@ -5,9 +5,9 @@ A Next.js App Router and TypeScript project using ECDA's
 from data.gov.sg.
 
 Current scope: automated dataset ingestion, responsive preschool search, and
-programme/month/vacancy and second-language/SPARK filters, and centre details.
-Comparison and AWS infrastructure
-are not implemented yet. Planned features are in [jason-specs.md](./jason-specs.md).
+programme/month/vacancy and second-language/SPARK filters, centre details, and
+comparison of up to three centres. AWS infrastructure is not implemented yet.
+Planned features are in [jason-specs.md](./jason-specs.md).
 
 ## Requirements
 
@@ -119,6 +119,36 @@ native form controls and Lucide icons.
 - Loading, invalid-link, not-found, and error states are explicit. Transient
   failures offer Retry; invalid/missing centres offer Back to results.
 
+## Comparing centres
+
+- Select Add to comparison on centre cards. One centre can be shortlisted, but
+  comparison requires two or three. At three, other unchecked cards are disabled;
+  selected cards and the shortlist's remove buttons remain usable.
+- The `compare` URL parameter stores distinct centre IDs in selection order, for
+  example `compare=618,1221,1470`. Selection changes retain search, filters, and
+  page; searches, area pills, pagination, and filter resets retain the selection.
+  Clear selection removes only the selection. Reloads and detail-page return
+  navigation retain it. The home link resets everything.
+- `/compare` displays a side-by-side table of codes, operators, addresses, postal
+  codes, second languages, SPARK certification, hours, contacts, and record dates.
+  Differing rows have a highlighted background and a Different label. Language
+  order and capitalization alone do not count as differences.
+- Not reported remains unknown, not unavailable or uncertified. Valid contact
+  links stay usable; malformed contact text has a link-unavailable notice.
+  The table scrolls horizontally within its own keyboard-focusable region on
+  narrow screens, rather than overflowing the page.
+- `GET /api/centres/compare?ids=618,1221,1470` validates two or three distinct,
+  positive integer IDs, reads one validated snapshot, and returns `centres`,
+  `retrievedAt`, and `sourceUrl` in selection order. Search filters do not exclude
+  selected centres from the comparison, so centres can be selected across areas.
+  Invalid input returns 400 before reading; a missing centre returns 404 identifying
+  its ID, never a partial success; snapshot failures are logged and return 500.
+  Responses use `Cache-Control: no-store`.
+- Loading, incomplete/invalid selections, unavailable centres, and transport
+  errors are explicit. Users can remove selections or return to results;
+  transient failures offer Retry. Search, details, and comparison share the
+  client fetch/error handling.
+
 ## Dataset synchronization
 
 Run `npm run data:sync` from the project root to fetch all records using the
@@ -222,6 +252,13 @@ The real-backend journeys in `e2e/centre-details/` open Woodlands Blk 604 from
 filtered results, verify hours, direct contacts, links, and timestamps, reload
 details, and return to the same filters. A missing-centre journey verifies the
 API's 404 and recovery to the finder.
+Comparison tests cover two/three-centre limits, duplicate/invalid IDs, selection
+order, single-snapshot reads, missing-centre failures, row highlighting, language
+ordering, selection persistence, and loading/error states. The real-data
+`e2e/centre-comparison/` journeys select three Woodlands centres, enforce the cap,
+retain selections across filters/areas/pages/reloads, compare language/contact
+differences, remove a centre, and restore the search. A missing-centre journey
+removes an unavailable selection and completes a valid comparison.
 
 ## Logging
 
@@ -237,6 +274,7 @@ parameters on entry, including requests that fail validation. Headers and
 unrelated query parameters are not logged.
 The details route logs the method, path, and centre ID only; contact fields and
 carried search parameters are not logged.
+The comparison route logs only the method, path, and selected IDs.
 
 Use `logger.info`, `logger.warn`, or `logger.error(message, { error })` instead of
 direct console calls; ESLint enforces `no-console`. Keep this Node-based logger
@@ -284,11 +322,17 @@ out of client components, and do not log credentials or complete dataset records
 - `src/app/api/centres/`: search API and adjacent tests.
 - `src/app/api/centres/[id]/`: centre-details API and adjacent tests.
 - `src/app/centres/[id]/`: shareable centre-details page.
+- `src/app/api/centres/compare/`: batch comparison API and adjacent tests.
+- `src/app/compare/`: shareable comparison page.
 - `src/components/centre-search.tsx`: search interface.
 - `src/components/centre-details.tsx`: operating hours, contacts, and details states.
+- `src/components/centre-comparison.tsx`: side-by-side fields and differences.
+- `src/components/centre-comparison-controls.tsx`: selection controls and shortlist.
 - `src/components/__tests__/centre-search.test.tsx`: isolated component unit tests.
 - `e2e/centre-search/`: search, empty-result, and error-recovery browser journeys.
 - `e2e/centre-details/`: opening details, contact links, return navigation, and 404 recovery.
+- `e2e/centre-comparison/`: shortlisting, comparison, and unavailable-centre recovery.
+- `src/lib/client/`: shared centre fetchers and URL-based comparison selection.
 - `src/lib/server/centres.ts`: snapshot validation and search.
 - `src/lib/server/logger.ts`: shared structured Winston logger.
 - `src/lib/server/ecda.ts`: pagination and snapshot persistence.
