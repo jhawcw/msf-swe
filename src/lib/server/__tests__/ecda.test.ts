@@ -2,7 +2,10 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DATASET_ID, fetchAllCentres, syncSnapshot } from '~/lib/server/ecda.ts'
+import { fetchAllCentres, syncSnapshot } from '~/lib/server/ecda.ts'
+import { DATASET_ID } from '~/constants/index.ts'
+import { logger } from '~/lib/server/logger.ts'
+import type { Logger } from 'winston'
 import type { TestCentre } from '~/types/index.ts'
 
 const centre: TestCentre = {
@@ -71,7 +74,7 @@ describe('#fetchAllCentres', (): void => {
           result: { resource_id: DATASET_ID, total: 1, records: [centre] },
         }),
       )
-    const warning = vi.spyOn(console, 'warn').mockImplementation((): void => {})
+    const warning = vi.spyOn(logger, 'warn').mockImplementation((): Logger => logger)
     try {
       const result = fetchAllCentres(fetchImpl)
       await vi.advanceTimersByTimeAsync(9_999)

@@ -1,48 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { z } from 'zod'
+import { DATASET_ID, DATASET_URL } from '~/constants/index.ts'
+import { logger } from '~/lib/server/logger.ts'
+import { responseSchema } from '~/schema/index.ts'
 import type { Centre, EcdaSnapshot } from '~/types/index.ts'
 
-export const DATASET_ID = 'd_696c994c50745b079b3684f0e90ffc53'
-export const DATASET_URL = `https://data.gov.sg/datasets/${DATASET_ID}/view`
 const SEARCH_URL = 'https://data.gov.sg/api/action/datastore_search'
 const PAGE_SIZE = 100
-
-const text = z
-  .string()
-  .nullable()
-  .transform((value: string | null): string | null => {
-    if (value === null) return null
-    const trimmed = value.trim()
-    return trimmed === '' || trimmed.toLowerCase() === 'na' ? null : trimmed
-  })
-
-export const centreSchema = z
-  .object({
-    _id: z.number().int().positive(),
-    centre_code: text,
-    centre_name: text,
-    centre_address: text,
-    postal_code: text,
-    last_updated: text,
-  })
-  .catchall(text)
-
-const responseSchema = z.discriminatedUnion('success', [
-  z.object({
-    success: z.literal(true),
-    result: z.object({
-      resource_id: z.literal(DATASET_ID),
-      total: z.number().int().nonnegative(),
-      records: z.array(centreSchema),
-    }),
-  }),
-  z.object({
-    success: z.literal(false),
-    error: z.unknown().optional(),
-  }),
-])
 
 const fetchPage = async (url: URL, fetchImpl: typeof fetch): Promise<Response> => {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -66,7 +31,7 @@ const fetchPage = async (url: URL, fetchImpl: typeof fetch): Promise<Response> =
       throw new Error(`ECDA requested a retry after ${retryAfter}; rerun data:sync later.`)
     }
     await response.body?.cancel()
-    console.warn(`ECDA HTTP ${response.status}; retrying in ${delay / 1_000}s (attempt ${attempt + 2}/3).`)
+    logger.warn(`ECDA HTTP ${response.status}; retrying in ${delay / 1_000}s (attempt ${attempt + 2}/3).`)
     await new Promise<void>((resolve: () => void): void => {
       setTimeout(resolve, delay)
     })
