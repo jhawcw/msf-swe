@@ -4,8 +4,9 @@ A Next.js App Router and TypeScript project using ECDA's
 [Listing of Centres](https://data.gov.sg/datasets/d_696c994c50745b079b3684f0e90ffc53/view)
 from data.gov.sg.
 
-Current scope: automated dataset ingestion and a responsive preschool search.
-Programme/language filters, centre details, comparison, and AWS infrastructure
+Current scope: automated dataset ingestion, responsive preschool search, and
+programme/month/vacancy filters.
+Language filters, centre details, comparison, and AWS infrastructure
 are not implemented yet. Planned features are in [jason-specs.md](./jason-specs.md).
 
 ## Requirements
@@ -33,8 +34,9 @@ native form controls and Lucide icons.
 - An empty search browses all centres. Results are sorted by name then source ID
   and paginated in groups of 12. Centres with missing names sort last.
   A stale page is clamped to the last available page.
-- Search and page are stored in the URL, so reloads and browser navigation retain
-  the selection. Submitting a new search resets the page.
+- Search, page, and filters are stored in the URL, so reloads and browser navigation
+  retain the selection. Search and filter changes reset the page. Pagination,
+  search submissions, and area pills preserve active filters.
 - Loading, no-match, and error states are explicit; failures offer a retry.
 - `GET /api/centres?q=bedok&page=1` reads the local snapshot on the server and
   returns only centre summaries, counts, pagination, and source freshness.
@@ -44,6 +46,31 @@ native form controls and Lucide icons.
   process-level cache, so a successful sync is reflected on the next request.
   Browser data fetching uses SWR; API failures are not automatically retried.
   No requests are made to data.gov.sg during user searches.
+
+## Programme and vacancy filters
+
+- Select Infant care, Playgroup, Nursery 1/2, or Kindergarten 1/2. Month and
+  vacancy controls are enabled only after selecting a programme.
+- Choose the source's current month or one of its next six months, and optionally
+  select `Available`, `Limited`, or `Full`. Each result shows the selected
+  programme/month and its reported vacancy status.
+- A programme selection includes only centres reporting one of these three statuses
+  for that programme and month. `Not Applicable`, missing, or unrecognized statuses
+  do not indicate programme support and are excluded. Browsing without filters
+  still includes those centres.
+- Months are relative to the source report, not today's calendar or the snapshot's
+  download time. No calendar reference month is inferred. Statuses are indicative,
+  not available seat counts or booking guarantees; contact the centre to confirm.
+- Clear filters retains the search; Clear search retains filters. Explore all
+  centres and Reset search clear both.
+- Example: `GET /api/centres?q=woodlands&programme=infant&month=third_month&vacancy=Limited`.
+  Programme values are `infant`, `pg`, `n1`, `n2`, `k1`, `k2`.
+  Month values are `current_month` (default), `next_month`, `third_month`,
+  `fourth_month`, `fifth_month`, `sixth_month`, and `seventh_month`.
+  An omitted/empty programme means no programme filter; omitted/empty vacancy
+  means any reported status. Invalid enums or month/vacancy filters without a
+  programme return 400 before reading the snapshot. Response summaries include
+  `vacancy` only when filtering a programme.
 
 ## Dataset synchronization
 
@@ -80,7 +107,7 @@ This is a current snapshot, not a historical archive. Even a stable total cannot
 guarantee the upstream data did not change during pagination. Vacancy statuses
 are not seat counts or booking guarantees; contact centres to confirm.
 `retrievedAt` records download time, not the reference month for relative vacancy
-columns. Month-label semantics must be established before those filters are built.
+columns. The interface therefore uses source-relative month labels.
 
 No database is needed for this initial read-only dataset. Server endpoints
 filter and paginate the snapshot without sending the entire file to the
@@ -106,10 +133,11 @@ Script tests also verify the output path, success logging, and failure exit code
 without accessing the network or writing dataset files.
 The script exports `runSync` for direct testing and executes it automatically
 only when invoked as the command-line entry point.
-Search tests cover matching, pagination, query validation, snapshot corruption,
-and API errors. Component unit tests in `src/components/__tests__/` stub SWR
+Search tests cover matching, combined filters, filtered pagination, unsupported
+programmes, query validation, snapshot corruption, and API errors.
+Component unit tests in `src/components/__tests__/` stub SWR
 with `vi.spyOn` to exercise data, loading, empty, and error states, plus search,
-pagination, reset, and retry interactions without network requests.
+pagination, filter navigation/status display, reset, and retry interactions without network requests.
 Vitest inlines the SWR package so its ESM exports can be spied on without
 `vi.mock`; Next.js router/search contexts provide controlled navigation state.
 
@@ -126,6 +154,9 @@ Bedok, Woodlands, or Tampines updates the URL, input, and matching results, and 
 pagination when switching areas. The initial request is paused to assert
 loading, then continued to the real API. The error journey aborts a request to
 simulate a transport failure; no journey supplies fixture response data.
+The vacancy journey verifies that Woodlands Blk 604 changes from Full in the
+source's current month to Limited two months later for Infant care, filters to
+Limited results, and restores filters after reload.
 They use the real Next.js API and local ECDA snapshot. Run `npm run data:sync`
 before E2E tests (also in CI). The tests themselves make no upstream data.gov.sg
 requests. Tests expect the known Woodlands Blk 604 centre to exist. Install
@@ -141,7 +172,8 @@ service name. Informational messages and warnings go to stdout; errors go to
 stderr, ready for collection by a process manager or AWS CloudWatch.
 Error metadata retains the error name, message, stack, and enumerable properties
 such as filesystem error codes. No log files are written.
-The centre search route logs the request method, path, and the `q`/`page`
+The centre search route logs the request method, path, and the
+`q`/`page`/`programme`/`month`/`vacancy`
 parameters on entry, including requests that fail validation. Headers and
 unrelated query parameters are not logged.
 
@@ -200,9 +232,9 @@ out of client components, and do not log credentials or complete dataset records
 - `src/lib/server/__tests__/ecda.test.ts`: focused ingestion tests.
 - `src/types/index.ts`: centralized project type definitions.
 - `src/schema/index.ts`: centralized Zod validation and normalization schemas.
-- `src/constants/index.ts`: shared dataset identifiers.
+- `src/constants/index.ts`: shared dataset identifiers and programme/vacancy options.
 - `data/ecda-centres.json`: generated local snapshot (not committed).
 
 The project uses Tailwind CSS from the Next.js scaffold. Native buttons and
-inputs are sufficient for this first search feature; shadcn/ui can be added for
+inputs and selects are sufficient for search and vacancy filters; shadcn/ui can be added for
 more complex filter, sheet, and comparison components when those features arrive.

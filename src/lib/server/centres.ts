@@ -1,7 +1,20 @@
 import filesystem from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { snapshotSchema } from '~/schema/index.ts'
-import type { Centre, CentresSearchResponse, CentreSummary, EcdaSnapshot } from '~/types/index.ts'
+import { VACANCY_STATUSES } from '~/constants/index.ts'
+import type {
+  Centre,
+  CentreFilters,
+  CentresSearchResponse,
+  CentreSummary,
+  EcdaSnapshot,
+  Programme,
+  VacancyMonth,
+  VacancyStatus,
+} from '~/types/index.ts'
+
+const getVacancy = (centre: Centre, programme: Programme, month: VacancyMonth): VacancyStatus | null =>
+  VACANCY_STATUSES.find((status: VacancyStatus): boolean => status === centre[`${programme}_vacancy_${month}`]) ?? null
 
 export const readSnapshot = async (): Promise<EcdaSnapshot> => {
   const contents = await filesystem.readFile(resolve(process.cwd(), 'data/ecda-centres.json'), 'utf8')
@@ -15,7 +28,12 @@ export const readSnapshot = async (): Promise<EcdaSnapshot> => {
   return snapshot
 }
 
-export const searchCentres = (snapshot: EcdaSnapshot, query: string, requestedPage: number): CentresSearchResponse => {
+export const searchCentres = (
+  snapshot: EcdaSnapshot,
+  query: string,
+  requestedPage: number,
+  filters: CentreFilters = { programme: '', month: 'current_month', vacancy: '' },
+): CentresSearchResponse => {
   const normalizedQuery = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-SG')
   const matches = snapshot.centres
     .filter(
@@ -26,6 +44,11 @@ export const searchCentres = (snapshot: EcdaSnapshot, query: string, requestedPa
             value !== null && value.replace(/\s+/g, ' ').toLocaleLowerCase('en-SG').includes(normalizedQuery),
         ),
     )
+    .filter((centre: Centre): boolean => {
+      if (!filters.programme) return true
+      const status = getVacancy(centre, filters.programme, filters.month)
+      return status !== null && (filters.vacancy === '' || status === filters.vacancy)
+    })
     .sort(
       (a: Centre, b: Centre): number =>
         Number(a.centre_name === null) - Number(b.centre_name === null) ||
@@ -42,6 +65,7 @@ export const searchCentres = (snapshot: EcdaSnapshot, query: string, requestedPa
       name: centre.centre_name,
       address: centre.centre_address,
       postalCode: centre.postal_code,
+      ...(filters.programme ? { vacancy: getVacancy(centre, filters.programme, filters.month) ?? undefined } : {}),
     })),
     total: matches.length,
     page,
