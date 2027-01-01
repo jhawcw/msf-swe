@@ -1,6 +1,6 @@
 import filesystem from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readSnapshot, searchCentres } from '~/lib/server/centres.ts'
+import { getCentreDetails, readSnapshot, searchCentres } from '~/lib/server/centres.ts'
 import { DATASET_ID, DATASET_URL, DEFAULT_CENTRE_FILTERS } from '~/constants/index.ts'
 import { centreSchema, searchQuerySchema } from '~/schema/index.ts'
 import type { Centre, EcdaSnapshot, Language, Programme, VacancyMonth, VacancyStatus } from '~/types/index.ts'
@@ -260,6 +260,102 @@ describe('#searchCentres', (): void => {
       expect(searchQuerySchema.safeParse(params).success).toBe(false)
     },
   )
+})
+
+describe('#getCentreDetails', (): void => {
+  it('projects hours and centre contacts, creates usable links, and excludes unrelated source fields', (): void => {
+    const source: EcdaSnapshot = {
+      ...snapshot,
+      recordCount: 1,
+      centres: [
+        centreSchema.parse({
+          ...snapshot.centres[2],
+          organisation_description: 'Example Operator',
+          weekday_full_day: '07:00-19:00',
+          saturday: '07:00-14:00',
+          extended_operating_hours: 'No',
+          centre_contact_no: '+65 6123-4567',
+          centre_email_address: 'CENTRE@example.com',
+          centre_website: 'www.example.com/preschool/',
+          contactno_lifesg: '99999999',
+          last_updated: '2026-10-29',
+        }),
+      ],
+    }
+    expect(getCentreDetails(source, 1)).toEqual({
+      id: 1,
+      code: 'C1',
+      name: 'Alpha Preschool',
+      address: '2 Tampines Road',
+      postalCode: '123456',
+      languages: ['Chinese', 'Tamil'],
+      sparkCertified: true,
+      operator: 'Example Operator',
+      weekdayHours: '07:00-19:00',
+      saturdayHours: '07:00-14:00',
+      extendedHours: 'No',
+      phone: '+65 6123-4567',
+      phoneHref: 'tel:+6561234567',
+      email: 'CENTRE@example.com',
+      emailHref: 'mailto:CENTRE@example.com',
+      website: 'www.example.com/preschool/',
+      websiteHref: 'https://www.example.com/preschool/',
+      lastUpdated: '2026-10-29',
+    })
+    expect(getCentreDetails(source, 999999)).toBeNull()
+  })
+
+  it('keeps missing hours and contact details unknown rather than inventing closures or contacts', (): void => {
+    expect(getCentreDetails(snapshot, 3)).toMatchObject({
+      weekdayHours: null,
+      saturdayHours: null,
+      extendedHours: null,
+      phone: null,
+      phoneHref: null,
+      email: null,
+      emailHref: null,
+      website: null,
+      websiteHref: null,
+      lastUpdated: null,
+    })
+  })
+
+  it.each<[string, string | null]>([
+    ['https://example.com/centre', 'https://example.com/centre'],
+    ['http://example.com/centre', 'http://example.com/centre'],
+    ['example.com/centre', 'https://example.com/centre'],
+    ['javascript:alert(1)', null],
+    ['data:text/html,example', null],
+    ['ftp://example.com', null],
+    ['not a website', null],
+  ])('only creates HTTP(S) website links for %s', (website: string, href: string | null): void => {
+    const source: EcdaSnapshot = {
+      ...snapshot,
+      recordCount: 1,
+      centres: [centreSchema.parse({ ...snapshot.centres[2], centre_website: website })],
+    }
+    expect(getCentreDetails(source, 1)).toMatchObject({ website, websiteHref: href })
+  })
+
+  it('preserves malformed contact text without creating invalid call or email actions', (): void => {
+    const source: EcdaSnapshot = {
+      ...snapshot,
+      recordCount: 1,
+      centres: [
+        centreSchema.parse({
+          ...snapshot.centres[2],
+          centre_contact_no: '63625530;phone-context=example',
+          centre_email_address: 'centre@example.com?subject=Unexpected',
+        }),
+      ],
+    }
+    expect(getCentreDetails(source, 1)).toMatchObject({
+      phone: '63625530;phone-context=example',
+      phoneHref: null,
+      email: 'centre@example.com?subject=Unexpected',
+      emailHref: null,
+    })
+  })
 })
 
 describe('#readSnapshot', (): void => {

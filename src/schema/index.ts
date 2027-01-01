@@ -62,3 +62,24 @@ export const searchQuerySchema = centreFiltersSchema.safeExtend({
   q: z.string().trim().max(120).default(''),
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
 })
+
+export const centreIdSchema = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+
+export const phoneLinkSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[\d ()-]*\d[\d ()-]*$/)
+  .transform((value: string): string => `tel:${value.replace(/[ ()-]/g, '')}`)
+
+export const emailLinkSchema = z
+  .string()
+  .trim()
+  .pipe(z.email())
+  .transform((value: string): string => `mailto:${value}`)
+
+export const websiteLinkSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .transform((value: string): string => (/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`))
+  .pipe(z.url({ protocol: /^https?$/ }))

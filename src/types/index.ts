@@ -44,6 +44,38 @@ export interface CentresSearchResponse {
   sourceUrl: string
 }
 
+export interface CentreDetails extends Omit<CentreSummary, 'vacancy'> {
+  operator: string | null
+  weekdayHours: string | null
+  saturdayHours: string | null
+  extendedHours: string | null
+  phone: string | null
+  phoneHref: string | null
+  email: string | null
+  emailHref: string | null
+  website: string | null
+  websiteHref: string | null
+  lastUpdated: string | null
+}
+
+export interface CentreDetailsResponse {
+  centre: CentreDetails
+  retrievedAt: string
+  sourceUrl: string
+}
+
+export type CentrePathParams = {
+  id: string
+}
+
+export interface CentreRouteContext {
+  params: Promise<CentrePathParams>
+}
+
+export interface CentreDetailsError extends Error {
+  status?: number
+}
+
 export interface ApiError {
   error: string
 }
