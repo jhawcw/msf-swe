@@ -380,7 +380,9 @@ and adds its entry to `/etc/fstab`. Existing active swap is left alone. An
 existing inactive file at that path stops deployment rather than being overwritten;
 inspect it if recovering from an interrupted setup.
 
-The final check requires the real search API through Nginx to return 12 centres
+The final check uses bounded HTTP retries, including temporary 404 responses
+during Nginx reload/startup, and parses JSON only after the HTTP request succeeds.
+It requires the real search API through Nginx to return 12 centres
 and a valid total. Then open the static IP over HTTP and check search, details,
 and comparison. This is a public read-only demonstration, not an HTTPS deployment.
 Next steps for production include a domain, certificate issuance/renewal, and

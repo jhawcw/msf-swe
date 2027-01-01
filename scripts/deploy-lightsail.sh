@@ -137,8 +137,9 @@ systemctl enable msf-swe
 systemctl restart msf-swe
 systemctl reload nginx
 
-curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 2 --max-time 10 \
-  'http://127.0.0.1/api/centres?page=1' |
+api_response="$(curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 \
+  --retry-max-time 60 --max-time 10 'http://127.0.0.1/api/centres?page=1')"
+printf '%s\n' "$api_response" |
   runuser -u msf-swe -- node -e '
     const data = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     if (!Array.isArray(data.centres) || data.centres.length !== 12 || typeof data.total !== "number" || data.total < 12) {
