@@ -203,6 +203,9 @@ npm run build
 npm run test:e2e
 ```
 
+Run `npm run test:e2e:ui` to open Playwright UI mode, where you can select individual
+tests, filter by desktop/mobile project, and inspect results interactively.
+
 Vitest tests cover pagination, normalization, rate-limit retries, upstream failures, invalid records,
 incomplete/duplicate pages, and snapshot persistence. Tests mock the upstream API
 and do not require internet access.
