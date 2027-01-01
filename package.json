@@ -12,15 +12,20 @@
     "format:check": "prettier --check . --ignore-path .gitignore --ignore-path .prettierignore",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "data:sync": "tsx src/scripts/sync-ecda.ts"
   },
   "dependencies": {
+    "lucide-react": "^0.468.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "swr": "^2.3.0",
+    "winston": "^3.19.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.57.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24",
     "@types/react": "^19",
