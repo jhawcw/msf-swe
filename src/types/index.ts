@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { centreSchema } from '~/schema/index.ts'
+import type { PROGRAMMES, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
 
 export type Centre = z.infer<typeof centreSchema>
 
@@ -28,6 +29,7 @@ export interface CentreSummary {
   name: string | null
   address: string | null
   postalCode: string | null
+  vacancy?: VacancyStatus
 }
 
 export interface CentresSearchResponse {
@@ -43,3 +45,15 @@ export interface CentresSearchResponse {
 export interface ApiError {
   error: string
 }
+
+export type Programme = (typeof PROGRAMMES)[number]
+export type VacancyMonth = (typeof VACANCY_MONTHS)[number]
+export type VacancyStatus = (typeof VACANCY_STATUSES)[number]
+
+export interface CentreFilters {
+  programme: Programme | ''
+  month: VacancyMonth
+  vacancy: VacancyStatus | ''
+}
+
+export type RawCentreFilters = { [Key in keyof CentreFilters]: string }

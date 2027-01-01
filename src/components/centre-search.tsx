@@ -3,9 +3,18 @@
 import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, MapPin, Search, Sprout } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import type { FormEvent, ReactElement } from 'react'
+import type { ChangeEvent, FormEvent, ReactElement } from 'react'
 import useSWR from 'swr'
-import type { ApiError, CentresSearchResponse, CentreSummary } from '~/types/index.ts'
+import { MONTH_LABELS, PROGRAMMES, PROGRAMME_LABELS, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
+import type {
+  ApiError,
+  CentresSearchResponse,
+  CentreSummary,
+  Programme,
+  RawCentreFilters,
+  VacancyMonth,
+  VacancyStatus,
+} from '~/types/index.ts'
 
 const fetchCentres = async (url: string): Promise<CentresSearchResponse> => {
   const response = await fetch(url)
@@ -24,16 +33,30 @@ const CentreSearch = (): ReactElement => {
   const params = useSearchParams()
   const query = params.get('q') ?? ''
   const requestedPage = params.get('page') ?? '1'
+  const filters: RawCentreFilters = {
+    programme: params.get('programme') ?? '',
+    month: params.get('month') ?? 'current_month',
+    vacancy: params.get('vacancy') ?? '',
+  }
+  const selectedProgramme = PROGRAMMES.find((programme: Programme): boolean => programme === filters.programme)
+  const selectedMonth = VACANCY_MONTHS.find((month: VacancyMonth): boolean => month === filters.month)
+  const hasFilters = filters.programme !== '' || filters.month !== 'current_month' || filters.vacancy !== ''
   const apiParams = new URLSearchParams({ q: query, page: requestedPage })
+  if (filters.programme) apiParams.set('programme', filters.programme)
+  if (filters.month !== 'current_month') apiParams.set('month', filters.month)
+  if (filters.vacancy) apiParams.set('vacancy', filters.vacancy)
   const { data, error, isLoading, mutate } = useSWR<CentresSearchResponse, Error>(`/api/centres?${apiParams}`, fetchCentres, {
     shouldRetryOnError: false,
     revalidateOnFocus: false,
   })
 
-  const navigate = (search: string, page: number): void => {
+  const navigate = (search: string, page: number, nextFilters: RawCentreFilters = filters): void => {
     const nextParams = new URLSearchParams()
     if (search) nextParams.set('q', search)
     if (page > 1) nextParams.set('page', String(page))
+    if (nextFilters.programme) nextParams.set('programme', nextFilters.programme)
+    if (nextFilters.month !== 'current_month') nextParams.set('month', nextFilters.month)
+    if (nextFilters.vacancy) nextParams.set('vacancy', nextFilters.vacancy)
     router.push(nextParams.size ? `/?${nextParams}` : '/', { scroll: false })
   }
 
@@ -134,6 +157,83 @@ const CentreSearch = (): ReactElement => {
                 </button>
               ))}
             </div>
+            <fieldset className='filter-panel' aria-describedby='filter-help'>
+              <legend>Narrow your options</legend>
+              <div className='filter-controls'>
+                <div className='filter-control'>
+                  <label htmlFor='programme-filter'>Programme</label>
+                  <select
+                    id='programme-filter'
+                    value={filters.programme}
+                    onChange={(event: ChangeEvent<HTMLSelectElement>): void => {
+                      const programme = event.target.value
+                      navigate(query, 1, {
+                        ...filters,
+                        programme,
+                        ...(programme === '' ? { month: 'current_month', vacancy: '' } : {}),
+                      })
+                    }}
+                  >
+                    <option value=''>All programmes</option>
+                    {PROGRAMMES.map((programme: Programme): ReactElement => (
+                      <option key={programme} value={programme}>
+                        {PROGRAMME_LABELS[programme]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className='filter-control'>
+                  <label htmlFor='month-filter'>Month</label>
+                  <select
+                    id='month-filter'
+                    value={filters.month}
+                    disabled={!filters.programme}
+                    onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
+                      navigate(query, 1, { ...filters, month: event.target.value })
+                    }
+                  >
+                    {VACANCY_MONTHS.map((month: VacancyMonth): ReactElement => (
+                      <option key={month} value={month}>
+                        {MONTH_LABELS[month]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className='filter-control'>
+                  <label htmlFor='vacancy-filter'>Vacancy status</label>
+                  <select
+                    id='vacancy-filter'
+                    value={filters.vacancy}
+                    disabled={!filters.programme}
+                    onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
+                      navigate(query, 1, { ...filters, vacancy: event.target.value })
+                    }
+                  >
+                    <option value=''>Any reported status</option>
+                    {VACANCY_STATUSES.map((status: VacancyStatus): ReactElement => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className='filter-help'>
+                <p id='filter-help'>
+                  Choose a programme to filter its vacancies. Months are relative to the source report, not today. Statuses are indicative,
+                  not confirmed places.
+                </p>
+                {hasFilters && (
+                  <button
+                    className='text-button'
+                    type='button'
+                    onClick={(): void => navigate(query, 1, { programme: '', month: 'current_month', vacancy: '' })}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            </fieldset>
           </div>
 
           <div className='results-heading'>
@@ -170,7 +270,11 @@ const CentreSearch = (): ReactElement => {
               >
                 Retry
               </button>
-              <button className='button button-secondary' type='button' onClick={(): void => navigate('', 1)}>
+              <button
+                className='button button-secondary'
+                type='button'
+                onClick={(): void => navigate('', 1, { programme: '', month: 'current_month', vacancy: '' })}
+              >
                 Reset search
               </button>
             </div>
@@ -189,7 +293,11 @@ const CentreSearch = (): ReactElement => {
               <Search size={32} aria-hidden='true' />
               <h3>No centres found just yet</h3>
               <p>Try a shorter centre name, a nearby street, or check the postal code.</p>
-              <button type='button' className='button button-primary' onClick={(): void => navigate('', 1)}>
+              <button
+                type='button'
+                className='button button-primary'
+                onClick={(): void => navigate('', 1, { programme: '', month: 'current_month', vacancy: '' })}
+              >
                 Explore all centres
               </button>
             </div>
@@ -204,6 +312,14 @@ const CentreSearch = (): ReactElement => {
                       </span>
                       <span className='card-label'>ECDA listing</span>
                     </div>
+                    {centre.vacancy && selectedProgramme && selectedMonth && (
+                      <div className='card-vacancy'>
+                        <span className={`vacancy-badge vacancy-${centre.vacancy.toLowerCase()}`}>{centre.vacancy}</span>
+                        <span>
+                          {PROGRAMME_LABELS[selectedProgramme]} · {MONTH_LABELS[selectedMonth]}
+                        </span>
+                      </div>
+                    )}
                     <h3>{centre.name ?? 'Centre name not provided'}</h3>
                     <div className='card-address'>
                       <MapPin size={17} aria-hidden='true' />

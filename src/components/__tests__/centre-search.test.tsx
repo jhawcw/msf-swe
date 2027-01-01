@@ -40,6 +40,71 @@ afterEach((): void => {
 })
 
 describe('#CentreSearch', (): void => {
+  it('enables dependent filters and resets pagination when selecting a programme', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: result,
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('combobox', { name: 'Month' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Vacancy status' })).toBeDisabled()
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Programme' }), 'infant')
+    expect(router.push).toHaveBeenCalledWith('/?q=Bedok&programme=infant', { scroll: false })
+  })
+
+  it('restores filters, displays vacancy, and preserves filters across search and pagination', async (): Promise<void> => {
+    const hook = vi.spyOn(swr, 'default').mockReturnValue({
+      data: { ...result, centres: [{ ...result.centres[0], vacancy: 'Available' }] },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2&programme=infant&month=next_month&vacancy=Available')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(hook).toHaveBeenCalledWith(
+      '/api/centres?q=Bedok&page=2&programme=infant&month=next_month&vacancy=Available',
+      expect.any(Function),
+      expect.any(Object),
+    )
+    expect(screen.getByRole('combobox', { name: 'Programme' })).toHaveValue('infant')
+    expect(screen.getByRole('combobox', { name: 'Month' })).toHaveValue('next_month')
+    expect(screen.getByRole('combobox', { name: 'Vacancy status' })).toHaveValue('Available')
+    expect(screen.getByRole('listitem')).toHaveTextContent('Available')
+    expect(screen.getByRole('listitem')).toHaveTextContent('Infant care · Next month')
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&programme=infant&month=next_month&vacancy=Available', { scroll: false })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Month' }), 'third_month')
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&programme=infant&month=third_month&vacancy=Available', { scroll: false })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Vacancy status' }), 'Limited')
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&programme=infant&month=next_month&vacancy=Limited', { scroll: false })
+    const input = screen.getByRole('searchbox', { name: 'Centre name, address, or postal code' })
+    await user.clear(input)
+    await user.type(input, 'Woodlands')
+    await user.click(screen.getByRole('button', { name: 'Find centres' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Woodlands&programme=infant&month=next_month&vacancy=Available', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok', { scroll: false })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Programme' }), '')
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok', { scroll: false })
+  })
+
   it('uses URL state, renders returned results, and submits a trimmed search on page one', async (): Promise<void> => {
     const hook = vi.spyOn(swr, 'default').mockReturnValue({
       data: result,

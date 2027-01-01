@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { DATASET_ID, DATASET_URL } from '~/constants/index.ts'
+import { DATASET_ID, DATASET_URL, PROGRAMMES, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
+import type { CentreFilters } from '~/types/index.ts'
 
 const text = z
   .string()
@@ -44,7 +45,18 @@ export const snapshotSchema = z.object({
   centres: z.array(centreSchema),
 })
 
-export const searchQuerySchema = z.object({
+export const centreFiltersSchema = z
+  .object({
+    programme: z.enum(PROGRAMMES).or(z.literal('')).default(''),
+    month: z.enum(VACANCY_MONTHS).default('current_month'),
+    vacancy: z.enum(VACANCY_STATUSES).or(z.literal('')).default(''),
+  })
+  .refine((filters: CentreFilters): boolean => filters.programme !== '' || (filters.month === 'current_month' && filters.vacancy === ''), {
+    message: 'Select a programme before filtering month or vacancy.',
+    path: ['programme'],
+  })
+
+export const searchQuerySchema = centreFiltersSchema.safeExtend({
   q: z.string().trim().max(120).default(''),
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
 })
