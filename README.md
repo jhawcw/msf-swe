@@ -6,7 +6,9 @@ from data.gov.sg.
 
 Current scope: automated dataset ingestion, responsive preschool search, and
 programme/month/vacancy and second-language/SPARK filters, centre details, and
-comparison of up to three centres. AWS infrastructure is not implemented yet.
+comparison of up to three centres, and Terraform for a single Lightsail host.
+Host scripts install Node.js 24/Nginx and deploy the application through systemd
+and an HTTP reverse proxy. HTTPS on that host is not implemented yet.
 Planned features are in [jason-specs.md](./jason-specs.md).
 
 ## Requirements
@@ -263,6 +265,149 @@ retain selections across filters/areas/pages/reloads, compare language/contact
 differences, remove a centre, and restore the search. A missing-centre journey
 removes an unavailable selection and completes a valid comparison.
 
+## AWS infrastructure
+
+`infra/` provisions an Ubuntu 24.04 Lightsail instance in Singapore
+(`ap-southeast-1a`), a static IPv4 address, its attachment, and the instance firewall.
+This is the infrastructure-only stage: it does not upload the source or dataset,
+install Node.js/Nginx, start Next.js, or configure certificates. An IP/URL output
+does not mean the application is running. Local application behaviour is unchanged.
+
+After apply, `scripts/bootstrap-lightsail.sh` installs Node.js 24 through the
+NodeSource signed APT repository and Nginx from Ubuntu's repositories. Run it
+only on the Ubuntu 24.04 instance, not on macOS. Through Lightsail browser SSH:
+
+1. Run `nano bootstrap-lightsail.sh` in the instance terminal.
+2. Paste the complete contents of `scripts/bootstrap-lightsail.sh`.
+3. Save with Ctrl+O, Enter, then exit with Ctrl+X.
+4. Run `sudo bash bootstrap-lightsail.sh`.
+
+The script requires root, stops on errors, checks the Node.js major version,
+validates Nginx configuration, enables its service, and checks local HTTP
+connectivity. It can be rerun without replacing existing Nginx configuration.
+The default Nginx welcome page should then be reachable through the static IP
+over HTTP. This does not deploy Next.js or enable HTTPS; those are later steps.
+Terraform does not run this script automatically, so applying the infrastructure
+does not unexpectedly replace an existing instance to add bootstrap user data.
+
+Prerequisites: Terraform 1.7 or later (below 2.0), AWS CLI v2, an authenticated AWS
+profile with Lightsail provisioning permissions, and an appropriate spending alert.
+The AWS provider reads your normal CLI credentials; no credentials or account IDs
+are embedded in the configuration.
+
+```bash
+aws sso login --profile personal
+export AWS_PROFILE=personal
+aws sts get-caller-identity
+terraform -chdir=infra init
+terraform -chdir=infra fmt -check -recursive
+terraform -chdir=infra validate
+terraform -chdir=infra test -test-directory=__tests__
+terraform -chdir=infra plan -out=tfplan
+```
+
+Tests use a mocked provider and make no AWS calls. They check that only TCP
+22/80/443 are exposed, SSH is restricted to the Lightsail browser client, and
+HTTP/HTTPS remain publicly reachable. The real plan uses AWS credentials but
+does not create resources. Review the account, region, bundle, and planned
+changes before applying the saved plan:
+
+```bash
+terraform -chdir=infra apply tfplan
+terraform -chdir=infra output
+```
+
+The default `micro_3_0` bundle has 1 GB RAM and was listed at USD 7/month.
+The account rejected creation of the 2 GB plan, so the default now targets the
+next smaller plan; a successful plan does not guarantee AWS will allow creation.
+If permitted by your account, override with `-var='bundle_id=small_3_0'` (2 GB,
+listed at USD 12/month) or `-var='bundle_id=medium_3_0'` (4 GB, listed at USD 24/month).
+On-instance Next.js builds may exhaust 1 GB RAM; the deployment script adds 2 GB
+swap when no swap is active and gives the build a 1536 MB Node.js heap limit.
+Swap can make builds slow and does not guarantee they will fit; a compatible
+Linux build environment with more memory is an alternative. Verify current pricing,
+taxes, and applicable usage charges before
+applying. Resources begin incurring charges when created; stopping an instance
+does not eliminate its charges, and an unattached static IP can incur charges.
+
+If apply partially fails, keep the Terraform state and generate a fresh plan.
+Terraform will retain successfully created resources (such as the static IP)
+and plan the remaining changes. Do not reuse the previous saved plan after
+state changes. If the smaller plan is also rejected, contact AWS Support about
+the account restriction rather than repeatedly trying sizes.
+
+No custom SSH key or IAM user is created. Lightsail uses its default regional
+key, and port 22 allows only the `lightsail-connect` alias for browser SSH:
+select the instance in the Lightsail console and choose Connect. Local SSH/SCP
+is intentionally not enabled. Ports 80/443 are open to public IPv4 clients;
+port 3000 is not. In the later deployment stage, Next.js should bind to
+localhost behind Nginx. HTTPS will need a domain and certificate configuration.
+
+Keep `.terraform.lock.hcl` committed. `.terraform/`, state, saved plans, and
+local `.tfvars` files are ignored. State is local for this single-developer
+assessment; retain it securely because Terraform needs it to manage/clean up
+the resources. Do not edit the managed firewall in the console; change Terraform
+and review a new plan instead.
+
+After the demonstration, review and execute cleanup with the same profile:
+
+```bash
+terraform -chdir=infra plan -destroy
+terraform -chdir=infra destroy
+```
+
+### Deploying the application
+
+After bootstrap, run `scripts/deploy-lightsail.sh` on the instance through browser
+SSH. The repository must be public, and the commit to deploy must already be
+pushed to GitHub. Obtain its full SHA locally with `git rev-parse HEAD`; do not
+expect uncommitted/unpushed changes to appear on the server.
+
+1. In the instance terminal, run `nano deploy-lightsail.sh`.
+2. Paste the complete contents of `scripts/deploy-lightsail.sh`, save and exit.
+3. Run `sudo bash deploy-lightsail.sh <full-pushed-commit-sha>`.
+
+The script registers a non-root `msf-swe` service account, clones the specified
+commit under `/opt/msf-swe/app`, installs dependencies, retrieves/validates the
+ECDA snapshot with the existing ingestion script, and builds Next.js. It manages
+`/etc/systemd/system/msf-swe.service` and the Nginx `msf-swe` site, disables only
+the expected default welcome-site symlink, and proxies HTTP to localhost:3000
+with buffering disabled for streaming. App stdout/stderr goes to journald;
+Nginx retains its normal access/error logs.
+
+If no swap is active, it creates `/swapfile-msf-swe` (2 GB, mode 0600), enables it,
+and adds its entry to `/etc/fstab`. Existing active swap is left alone. An
+existing inactive file at that path stops deployment rather than being overwritten;
+inspect it if recovering from an interrupted setup.
+
+The final check requires the real search API through Nginx to return 12 centres
+and a valid total. Then open the static IP over HTTP and check search, details,
+and comparison. This is a public read-only demonstration, not an HTTPS deployment.
+Next steps for production include a domain, certificate issuance/renewal, and
+redirecting HTTP to HTTPS.
+
+For subsequent deployments, rerun with a new pushed commit SHA. The script
+refuses to overwrite tracked source changes or an unexpected repository.
+It stops an existing app before replacing its dependencies/build; this simple
+deployment incurs downtime and has no automatic rollback. Failed builds stay
+explicitly failed and may leave the app stopped until a successful rerun.
+Application deployment is separate from Terraform, so updating code does not
+replace the Lightsail instance.
+
+Useful instance-side checks:
+
+```bash
+sudo systemctl status msf-swe --no-pager
+sudo journalctl -u msf-swe -n 100 --no-pager
+sudo nginx -t
+curl --fail http://127.0.0.1/api/centres
+```
+
+This single-host design intentionally has no database, load balancer, S3 bucket,
+or container registry. It trades high availability and automatic scaling for a
+small, understandable deployment. Production operation still needs HTTPS renewal,
+appropriate log retention/monitoring, and an availability/scaling strategy.
+
 ## Logging
 
 Server-side code and the ingestion script use the shared Winston logger in
@@ -321,6 +466,9 @@ out of client components, and do not log credentials or complete dataset records
 
 ## Project structure
 
+- `infra/`: Lightsail Terraform configuration, provider lockfile, and mocked firewall tests.
+- `scripts/bootstrap-lightsail.sh`: Ubuntu-only installation and verification of Node.js 24 and Nginx.
+- `scripts/deploy-lightsail.sh`: commit-pinned browser-SSH deployment, swap, systemd, Nginx, and API verification.
 - `src/app/`: Next.js application shell.
 - `src/app/api/centres/`: search API and adjacent tests.
 - `src/app/api/centres/[id]/`: centre-details API and adjacent tests.

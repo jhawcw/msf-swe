@@ -55,4 +55,5 @@ jason*
 *.tfstate
 *.tfstate.*
 *.tfplan
+/infra/tfplan
 *.tfvars
