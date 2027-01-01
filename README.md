@@ -4,9 +4,9 @@ A Next.js App Router and TypeScript project using ECDA's
 [Listing of Centres](https://data.gov.sg/datasets/d_696c994c50745b079b3684f0e90ffc53/view)
 from data.gov.sg.
 
-Current scope: project initialization and automated dataset ingestion.
-Search, filters, comparison, UI components, and AWS infrastructure are not
-implemented yet. Planned features are in [jason-specs.md](./jason-specs.md).
+Current scope: automated dataset ingestion and a responsive preschool search.
+Programme/language filters, centre details, comparison, and AWS infrastructure
+are not implemented yet. Planned features are in [jason-specs.md](./jason-specs.md).
 
 ## Requirements
 
@@ -22,8 +22,28 @@ npm run data:sync
 npm run dev
 ```
 
-Open http://localhost:3000. The current page is a placeholder; it does not
-display the dataset yet.
+Open http://localhost:3000. Search by centre name, address, or postal code.
+The interface uses a calm teal, sage, and warm-neutral theme, with accessible
+native form controls and Lucide icons.
+
+## Searching centres
+
+- Search is case-insensitive partial matching across name, address, and postal
+  code. Whitespace is trimmed and repeated whitespace is normalized.
+- An empty search browses all centres. Results are sorted by name then source ID
+  and paginated in groups of 12. Centres with missing names sort last.
+  A stale page is clamped to the last available page.
+- Search and page are stored in the URL, so reloads and browser navigation retain
+  the selection. Submitting a new search resets the page.
+- Loading, no-match, and error states are explicit; failures offer a retry.
+- `GET /api/centres?q=bedok&page=1` reads the local snapshot on the server and
+  returns only centre summaries, counts, pagination, and source freshness.
+  Queries over 120 characters or invalid page numbers return 400. Missing or
+  invalid snapshots are logged and return 500, never empty success responses.
+- For this small dataset, each request reads and validates the file. There is no
+  process-level cache, so a successful sync is reflected on the next request.
+  Browser data fetching uses SWR; API failures are not automatically retried.
+  No requests are made to data.gov.sg during user searches.
 
 ## Dataset synchronization
 
@@ -62,8 +82,8 @@ are not seat counts or booking guarantees; contact centres to confirm.
 `retrievedAt` records download time, not the reference month for relative vacancy
 columns. Month-label semantics must be established before those filters are built.
 
-No database is needed for this initial read-only dataset. Future server endpoints
-can filter and paginate the snapshot without sending the entire file to the
+No database is needed for this initial read-only dataset. Server endpoints
+filter and paginate the snapshot without sending the entire file to the
 browser. For AWS, a packaged snapshot requires redeployment to refresh; S3 is an
 alternative for refreshes independent of deployment. Do not rely on mutable
 application files in serverless hosting.
@@ -76,6 +96,7 @@ npm run lint
 npm run format:check
 npm run typecheck
 npm run build
+npm run test:e2e
 ```
 
 Vitest tests cover pagination, normalization, rate-limit retries, upstream failures, invalid records,
@@ -85,6 +106,29 @@ Script tests also verify the output path, success logging, and failure exit code
 without accessing the network or writing dataset files.
 The script exports `runSync` for direct testing and executes it automatically
 only when invoked as the command-line entry point.
+Search tests cover matching, pagination, query validation, snapshot corruption,
+and API errors. Playwright tests run on desktop and mobile Chromium, covering
+search submission, pagination, URL persistence, empty results, and error recovery.
+They mock the local API and do not need a snapshot or upstream access. Install
+the browser once with `npx playwright install chromium`. The E2E runner reuses
+the development server on port 3000 locally, or starts and stops one if needed.
+CI always starts its own server.
+
+## Logging
+
+Server-side code and the ingestion script use the shared Winston logger in
+`src/lib/server/logger.ts`. It emits JSON logs with a timestamp, severity, and
+service name. Informational messages and warnings go to stdout; errors go to
+stderr, ready for collection by a process manager or AWS CloudWatch.
+Error metadata retains the error name, message, stack, and enumerable properties
+such as filesystem error codes. No log files are written.
+The centre search route logs the request method, path, and the `q`/`page`
+parameters on entry, including requests that fail validation. Headers and
+unrelated query parameters are not logged.
+
+Use `logger.info`, `logger.warn`, or `logger.error(message, { error })` instead of
+direct console calls; ESLint enforces `no-console`. Keep this Node-based logger
+out of client components, and do not log credentials or complete dataset records.
 
 ## Code conventions
 
@@ -113,6 +157,9 @@ only when invoked as the command-line entry point.
 - Project-defined types live in `src/types/index.ts` and are imported with
   `import type`. The `Centre` type is inferred from the runtime Zod schema to
   keep validation and TypeScript types consistent.
+- Zod schemas live in `src/schema/index.ts`, separate from server logic.
+  Shared dataset constants live in `src/constants/index.ts` so schemas do not
+  depend on server modules.
 - Next.js resolves the alias from `tsconfig.json`; Vitest configures the same
   alias for tests. The ingestion command uses `tsx` because native Node.js does
   not resolve TypeScript path aliases.
@@ -120,12 +167,20 @@ only when invoked as the command-line entry point.
 ## Project structure
 
 - `src/app/`: Next.js application shell.
-- `src/lib/server/ecda.ts`: validation, pagination, and snapshot persistence.
+- `src/app/api/centres/`: search API and adjacent tests.
+- `src/components/centre-search.tsx`: search interface.
+- `src/components/__tests__/centre-search.e2e.ts`: browser interaction tests.
+- `src/lib/server/centres.ts`: snapshot validation and search.
+- `src/lib/server/logger.ts`: shared structured Winston logger.
+- `src/lib/server/ecda.ts`: pagination and snapshot persistence.
 - `src/scripts/sync-ecda.ts`: command-line entry point.
 - `src/scripts/__tests__/sync-ecda.test.ts`: command-line success and failure tests.
 - `src/lib/server/__tests__/ecda.test.ts`: focused ingestion tests.
 - `src/types/index.ts`: centralized project type definitions.
+- `src/schema/index.ts`: centralized Zod validation and normalization schemas.
+- `src/constants/index.ts`: shared dataset identifiers.
 - `data/ecda-centres.json`: generated local snapshot (not committed).
 
-The project uses Tailwind CSS from the Next.js scaffold. shadcn/ui and other
-feature-specific libraries will be added when their UI features are implemented.
+The project uses Tailwind CSS from the Next.js scaffold. Native buttons and
+inputs are sufficient for this first search feature; shadcn/ui can be added for
+more complex filter, sheet, and comparison components when those features arrive.
