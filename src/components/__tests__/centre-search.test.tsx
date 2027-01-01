@@ -1,0 +1,208 @@
+// @vitest-environment jsdom
+
+import '@testing-library/jest-dom/vitest'
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { AppRouterContext, type AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime'
+import { SearchParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime'
+import * as swr from 'swr'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import CentreSearch from '~/components/centre-search.tsx'
+import type { CentresSearchResponse } from '~/types/index.ts'
+
+const router: AppRouterInstance = {
+  back: vi.fn<AppRouterInstance['back']>(),
+  forward: vi.fn<AppRouterInstance['forward']>(),
+  refresh: vi.fn<AppRouterInstance['refresh']>(),
+  push: vi.fn<AppRouterInstance['push']>(),
+  replace: vi.fn<AppRouterInstance['replace']>(),
+  prefetch: vi.fn<AppRouterInstance['prefetch']>(),
+  bfcacheId: 'test',
+}
+
+const result: CentresSearchResponse = {
+  centres: [{ id: 1, code: 'PT9123', name: 'Nurture Infant Pte Ltd', address: '715,EAST COAST ROAD,459067', postalCode: '459067' }],
+  total: 13,
+  page: 2,
+  pageSize: 12,
+  totalPages: 2,
+  retrievedAt: '2027-01-01T11:00:00.000Z',
+  sourceUrl: 'https://data.gov.sg/datasets/d_696c994c50745b079b3684f0e90ffc53/view',
+}
+
+beforeEach((): void => {
+  vi.clearAllMocks()
+})
+
+afterEach((): void => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('#CentreSearch', (): void => {
+  it('uses URL state, renders returned results, and submits a trimmed search on page one', async (): Promise<void> => {
+    const hook = vi.spyOn(swr, 'default').mockReturnValue({
+      data: result,
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+
+    expect(hook).toHaveBeenCalledWith('/api/centres?q=Bedok&page=2', expect.any(Function), expect.any(Object))
+    expect(screen.getByRole('heading', { name: 'Nurture Infant Pte Ltd' })).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('13 centres found · Showing 13–13')
+    expect(screen.getByText('715,EAST COAST ROAD,459067')).toBeVisible()
+    expect(screen.getByText('Singapore 459067')).toBeVisible()
+    expect(screen.getByText('PT9123')).toBeVisible()
+    const input = screen.getByRole('searchbox', { name: 'Centre name, address, or postal code' })
+    expect(input).toHaveValue('Bedok')
+    await user.clear(input)
+    await user.type(input, '  Nurture Infant  ')
+    await user.click(screen.getByRole('button', { name: 'Find centres' }))
+    expect(router.push).toHaveBeenCalledWith('/?q=Nurture+Infant', { scroll: false })
+  })
+
+  it('navigates pages, clears the search, and searches example areas from page one', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: result,
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(router.push).toHaveBeenLastCalledWith('/', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Tampines' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Tampines', { scroll: false })
+  })
+
+  it('shows an accessible loading state when SWR is loading', (): void => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: undefined,
+      error: undefined,
+      isLoading: true,
+      isValidating: true,
+      mutate: vi.fn(),
+    })
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams()}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+
+    expect(screen.getByRole('status')).toHaveTextContent('Finding centres…')
+    expect(screen.getByLabelText('Loading centres')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('list', { name: 'Centre search results' })).not.toBeInTheDocument()
+  })
+
+  it('shows empty results and lets the user return to all centres', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: { ...result, centres: [], total: 0, page: 1, totalPages: 0 },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Unknown')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'No centres found just yet' })).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('0 centres found')
+    expect(screen.getByText('Try a shorter centre name, a nearby street, or check the postal code.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Explore all centres' }))
+    expect(router.push).toHaveBeenCalledWith('/', { scroll: false })
+  })
+
+  it('hides stale results on error, retries, and renders the next successful state', async (): Promise<void> => {
+    const mutate = vi.fn().mockResolvedValue(undefined)
+    const hook = vi.spyOn(swr, 'default').mockReturnValue({
+      data: result,
+      error: new Error('Centre data is temporarily unavailable. Please try again shortly.'),
+      isLoading: false,
+      isValidating: false,
+      mutate,
+    })
+    const user = userEvent.setup()
+    const view = render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams()}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Centre data is temporarily unavailable. Please try again shortly.')
+    expect(screen.queryByRole('list', { name: 'Centre search results' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Snapshot retrieved/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(mutate).toHaveBeenCalledExactlyOnceWith()
+    hook.mockReturnValue({
+      data: { ...result, page: 1, total: 1, totalPages: 1 },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate,
+    })
+    view.rerender(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams()}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('heading', { name: 'Nurture Infant Pte Ltd' })).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent('1 centre found · Showing 1–1')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('resets an invalid search URL from the error state', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: undefined,
+      error: new Error('Enter a search of up to 120 characters and a page number between 1 and 1,000,000.'),
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=0')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a search of up to 120 characters and a page number between 1 and 1,000,000.')
+    await user.click(screen.getByRole('button', { name: 'Reset search' }))
+    expect(router.push).toHaveBeenCalledWith('/', { scroll: false })
+  })
+})

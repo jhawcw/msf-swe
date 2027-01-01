@@ -1,11 +1,17 @@
-import type { ReactElement } from 'react'
+import { Suspense, type ReactElement } from 'react'
+import CentreSearch from '~/components/centre-search.tsx'
 
 const Home = (): ReactElement => {
   return (
-    <main>
-      <h1>Preschool Finder</h1>
-      <p>ECDA dataset integration is ready. Search and filters are coming next.</p>
-    </main>
+    <Suspense
+      fallback={
+        <main className='container state-panel' role='status'>
+          Loading Preschool Finder…
+        </main>
+      }
+    >
+      <CentreSearch />
+    </Suspense>
   )
 }
 
