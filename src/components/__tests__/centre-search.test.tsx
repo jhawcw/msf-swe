@@ -72,6 +72,10 @@ describe('#CentreSearch', (): void => {
     expect(screen.getByRole('combobox', { name: 'Month' })).toBeDisabled()
     expect(screen.getByRole('listitem')).toHaveTextContent('Second languages: Chinese · Malay')
     expect(screen.getByRole('listitem')).toHaveTextContent('Not SPARK certified')
+    expect(screen.getByRole('link', { name: 'View details for Nurture Infant Pte Ltd' })).toHaveAttribute(
+      'href',
+      '/centres/1?q=Bedok&page=2&language=malay&spark=no',
+    )
     await user.selectOptions(screen.getByRole('combobox', { name: 'Second language' }), 'chinese')
     expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&language=chinese&spark=no', { scroll: false })
     await user.selectOptions(screen.getByRole('combobox', { name: 'SPARK certification' }), 'yes')

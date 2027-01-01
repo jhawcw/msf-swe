@@ -395,6 +395,13 @@ const CentreSearch = (): ReactElement => {
                       <span>Singapore {centre.postalCode ?? '· Postal code unavailable'}</span>
                       <span>{centre.code ?? 'Code unavailable'}</span>
                     </div>
+                    <Link
+                      className='centre-details-link'
+                      href={`/centres/${centre.id}${params.size ? `?${params}` : ''}`}
+                      aria-label={`View details for ${centre.name ?? 'unnamed centre'}`}
+                    >
+                      View centre details <ArrowRight size={16} aria-hidden='true' />
+                    </Link>
                   </li>
                 ))}
               </ul>

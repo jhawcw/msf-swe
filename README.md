@@ -5,8 +5,8 @@ A Next.js App Router and TypeScript project using ECDA's
 from data.gov.sg.
 
 Current scope: automated dataset ingestion, responsive preschool search, and
-programme/month/vacancy and second-language/SPARK filters.
-Centre details, comparison, and AWS infrastructure
+programme/month/vacancy and second-language/SPARK filters, and centre details.
+Comparison and AWS infrastructure
 are not implemented yet. Planned features are in [jason-specs.md](./jason-specs.md).
 
 ## Requirements
@@ -95,6 +95,29 @@ native form controls and Lucide icons.
   and `sparkCertified` (`true`, `false`, or `null` for not reported). Cards display
   both fields even without active filters. Clear filters clears all five filters
   while keeping the search; deselecting programme retains language and SPARK.
+
+## Centre details, hours, and contacts
+
+- Each card links to `/centres/:id`. The search query, page, and all filters travel
+  with the URL; Back to results restores them, including after reloading details.
+- `GET /api/centres/:id` reads the same validated snapshot and returns a single
+  `centre`, `retrievedAt`, and `sourceUrl`. Invalid IDs return 400, an absent centre
+  returns 404, and snapshot failures are logged and return 500. Responses use
+  `Cache-Control: no-store`. No upstream request or database is needed.
+- Details show the operator, address, postal code, languages, SPARK status,
+  `weekday_full_day`, `saturday`, and `extended_operating_hours`.
+  Hours are displayed as reported, without inventing Sunday/public-holiday hours.
+  Missing values mean Not reported, not Closed; families should confirm with the
+  centre.
+- Contacts use `centre_contact_no`, `centre_email_address`, and `centre_website`,
+  not the separate LifeSG enquiry fields. Valid numbers/emails provide `tel:` and
+  `mailto:` links. Scheme-less websites gain `https://`; only HTTP(S) links are
+  allowed. Malformed contact text remains visible with an explicit link-unavailable
+  notice rather than becoming a clickable action.
+- The source record's `last_updated` is separate from the snapshot download time.
+  Both are labelled distinctly, with a link to the dataset.
+- Loading, invalid-link, not-found, and error states are explicit. Transient
+  failures offer Retry; invalid/missing centres offer Back to results.
 
 ## Dataset synchronization
 
@@ -193,6 +216,13 @@ the browser once with `npx playwright install chromium`. The E2E runner reuses
 the development server on port 3000 locally, or starts and stops one if needed.
 CI always starts its own server.
 
+Details unit tests cover the projected fields, contact-link validation,
+missing values, invalid IDs, 404/500 responses, loading, retry, and back-link state.
+The real-backend journeys in `e2e/centre-details/` open Woodlands Blk 604 from
+filtered results, verify hours, direct contacts, links, and timestamps, reload
+details, and return to the same filters. A missing-centre journey verifies the
+API's 404 and recovery to the finder.
+
 ## Logging
 
 Server-side code and the ingestion script use the shared Winston logger in
@@ -205,6 +235,8 @@ The centre search route logs the request method, path, and the
 `q`/`page`/`programme`/`month`/`vacancy`/`language`/`spark`
 parameters on entry, including requests that fail validation. Headers and
 unrelated query parameters are not logged.
+The details route logs the method, path, and centre ID only; contact fields and
+carried search parameters are not logged.
 
 Use `logger.info`, `logger.warn`, or `logger.error(message, { error })` instead of
 direct console calls; ESLint enforces `no-console`. Keep this Node-based logger
@@ -250,9 +282,13 @@ out of client components, and do not log credentials or complete dataset records
 
 - `src/app/`: Next.js application shell.
 - `src/app/api/centres/`: search API and adjacent tests.
+- `src/app/api/centres/[id]/`: centre-details API and adjacent tests.
+- `src/app/centres/[id]/`: shareable centre-details page.
 - `src/components/centre-search.tsx`: search interface.
+- `src/components/centre-details.tsx`: operating hours, contacts, and details states.
 - `src/components/__tests__/centre-search.test.tsx`: isolated component unit tests.
 - `e2e/centre-search/`: search, empty-result, and error-recovery browser journeys.
+- `e2e/centre-details/`: opening details, contact links, return navigation, and 404 recovery.
 - `src/lib/server/centres.ts`: snapshot validation and search.
 - `src/lib/server/logger.ts`: shared structured Winston logger.
 - `src/lib/server/ecda.ts`: pagination and snapshot persistence.
