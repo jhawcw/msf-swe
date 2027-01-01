@@ -107,9 +107,28 @@ without accessing the network or writing dataset files.
 The script exports `runSync` for direct testing and executes it automatically
 only when invoked as the command-line entry point.
 Search tests cover matching, pagination, query validation, snapshot corruption,
-and API errors. Playwright tests run on desktop and mobile Chromium, covering
-search submission, pagination, URL persistence, empty results, and error recovery.
-They mock the local API and do not need a snapshot or upstream access. Install
+and API errors. Component unit tests in `src/components/__tests__/` stub SWR
+with `vi.spyOn` to exercise data, loading, empty, and error states, plus search,
+pagination, reset, and retry interactions without network requests.
+Vitest inlines the SWR package so its ESM exports can be spied on without
+`vi.mock`; Next.js router/search contexts provide controlled navigation state.
+
+Playwright journey tests live separately in `e2e/` and run on desktop and mobile
+Chromium. A parent lands on the page, sees at least 12 centre cards, searches for
+`PCF SPARKLETOTS PRESCHOOL @ WOODLANDS`, finds a matching centre, and reloads the
+shareable URL. Focused assertions check centre names, addresses, postal codes,
+important labels, placeholders, source links, and API parameters.
+The displayed retrieval timestamp is checked against the Singapore date/time
+format rather than a fixed value. There are no full-page snapshot assertions.
+Additional journeys cover empty results, returning to all centres, and request
+errors followed by a successful retry. Area-pill tests verify that clicking
+Bedok, Woodlands, or Tampines updates the URL, input, and matching results, and resets
+pagination when switching areas. The initial request is paused to assert
+loading, then continued to the real API. The error journey aborts a request to
+simulate a transport failure; no journey supplies fixture response data.
+They use the real Next.js API and local ECDA snapshot. Run `npm run data:sync`
+before E2E tests (also in CI). The tests themselves make no upstream data.gov.sg
+requests. Tests expect the known Woodlands Blk 604 centre to exist. Install
 the browser once with `npx playwright install chromium`. The E2E runner reuses
 the development server on port 3000 locally, or starts and stops one if needed.
 CI always starts its own server.
@@ -136,6 +155,8 @@ out of client components, and do not log credentials or complete dataset records
   declarations and traditional function expressions.
 - Test files and supporting test files live in a `__tests__/` directory adjacent
   to the implementation they test.
+  End-to-end user journeys are the exception and live in the root `e2e/` folder,
+  under feature-specific subdirectories.
   Test files do not define helper functions; inline setup and repeated code are
   acceptable. Framework callbacks remain necessary.
   Mock existing functions with `vi.spyOn` followed by `mockReturnValue`,
@@ -169,7 +190,8 @@ out of client components, and do not log credentials or complete dataset records
 - `src/app/`: Next.js application shell.
 - `src/app/api/centres/`: search API and adjacent tests.
 - `src/components/centre-search.tsx`: search interface.
-- `src/components/__tests__/centre-search.e2e.ts`: browser interaction tests.
+- `src/components/__tests__/centre-search.test.tsx`: isolated component unit tests.
+- `e2e/centre-search/`: search, empty-result, and error-recovery browser journeys.
 - `src/lib/server/centres.ts`: snapshot validation and search.
 - `src/lib/server/logger.ts`: shared structured Winston logger.
 - `src/lib/server/ecda.ts`: pagination and snapshot persistence.
