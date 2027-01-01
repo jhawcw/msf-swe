@@ -1,4 +1,4 @@
-import type { Programme, VacancyMonth } from '~/types/index.ts'
+import type { CentreFilters, Language, Programme, SparkFilter, VacancyMonth } from '~/types/index.ts'
 
 export const DATASET_ID = 'd_696c994c50745b079b3684f0e90ffc53'
 export const DATASET_URL = `https://data.gov.sg/datasets/${DATASET_ID}/view`
@@ -14,6 +14,28 @@ export const VACANCY_MONTHS = [
   'seventh_month',
 ] as const
 export const VACANCY_STATUSES = ['Available', 'Limited', 'Full'] as const
+export const LANGUAGES = ['chinese', 'malay', 'tamil', 'others'] as const
+export const SPARK_FILTERS = ['yes', 'no'] as const
+
+export const DEFAULT_CENTRE_FILTERS: Readonly<CentreFilters> = {
+  programme: '',
+  month: 'current_month',
+  vacancy: '',
+  language: '',
+  spark: '',
+}
+
+export const LANGUAGE_LABELS: Record<Language, string> = {
+  chinese: 'Chinese',
+  malay: 'Malay',
+  tamil: 'Tamil',
+  others: 'Other languages (as reported)',
+}
+
+export const SPARK_LABELS: Record<SparkFilter, string> = {
+  yes: 'SPARK certified',
+  no: 'Not SPARK certified',
+}
 
 export const PROGRAMME_LABELS: Record<Programme, string> = {
   infant: 'Infant care',

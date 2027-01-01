@@ -21,7 +21,17 @@ const router: AppRouterInstance = {
 }
 
 const result: CentresSearchResponse = {
-  centres: [{ id: 1, code: 'PT9123', name: 'Nurture Infant Pte Ltd', address: '715,EAST COAST ROAD,459067', postalCode: '459067' }],
+  centres: [
+    {
+      id: 1,
+      code: 'PT9123',
+      name: 'Nurture Infant Pte Ltd',
+      address: '715,EAST COAST ROAD,459067',
+      postalCode: '459067',
+      languages: ['Chinese', 'Malay'],
+      sparkCertified: true,
+    },
+  ],
   total: 13,
   page: 2,
   pageSize: 12,
@@ -40,6 +50,93 @@ afterEach((): void => {
 })
 
 describe('#CentreSearch', (): void => {
+  it('restores independent preferences and preserves them across search, area pills, pagination, and programme changes', async (): Promise<void> => {
+    const hook = vi.spyOn(swr, 'default').mockReturnValue({
+      data: { ...result, centres: [{ ...result.centres[0], sparkCertified: false }] },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Bedok&page=2&language=malay&spark=no')}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(hook).toHaveBeenCalledWith('/api/centres?q=Bedok&page=2&language=malay&spark=no', expect.any(Function), expect.any(Object))
+    expect(screen.getByRole('combobox', { name: 'Second language' })).toHaveValue('malay')
+    expect(screen.getByRole('combobox', { name: 'SPARK certification' })).toHaveValue('no')
+    expect(screen.getByRole('combobox', { name: 'Month' })).toBeDisabled()
+    expect(screen.getByRole('listitem')).toHaveTextContent('Second languages: Chinese · Malay')
+    expect(screen.getByRole('listitem')).toHaveTextContent('Not SPARK certified')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Second language' }), 'chinese')
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&language=chinese&spark=no', { scroll: false })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'SPARK certification' }), 'yes')
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&language=malay&spark=yes', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&language=malay&spark=no', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Tampines' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Tampines&language=malay&spark=no', { scroll: false })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Programme' }), 'infant')
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok&programme=infant&language=malay&spark=no', { scroll: false })
+    const input = screen.getByRole('searchbox', { name: 'Centre name, address, or postal code' })
+    await user.clear(input)
+    await user.type(input, 'Woodlands')
+    await user.click(screen.getByRole('button', { name: 'Find centres' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Woodlands&language=malay&spark=no', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?language=malay&spark=no', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok', { scroll: false })
+  })
+
+  it('clears dependent vacancy filters but keeps language and certification when deselecting a programme', async (): Promise<void> => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: result,
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    const user = userEvent.setup()
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider
+          value={new URLSearchParams('q=Bedok&page=2&programme=infant&month=next_month&vacancy=Available&language=malay&spark=yes')}
+        >
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Programme' }), '')
+    expect(router.push).toHaveBeenCalledWith('/?q=Bedok&language=malay&spark=yes', { scroll: false })
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(router.push).toHaveBeenLastCalledWith('/?q=Bedok', { scroll: false })
+  })
+
+  it('displays missing language and certification as not reported', (): void => {
+    vi.spyOn(swr, 'default').mockReturnValue({
+      data: { ...result, centres: [{ ...result.centres[0], languages: [], sparkCertified: null }] },
+      error: undefined,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    })
+    render(
+      <AppRouterContext.Provider value={router}>
+        <SearchParamsContext.Provider value={new URLSearchParams()}>
+          <CentreSearch />
+        </SearchParamsContext.Provider>
+      </AppRouterContext.Provider>,
+    )
+    expect(screen.getByRole('listitem')).toHaveTextContent('Second languages: Not reported')
+    expect(screen.getByRole('listitem')).toHaveTextContent('SPARK status not reported')
+    expect(screen.queryByText('Not SPARK certified', { selector: '.certification-badge' })).not.toBeInTheDocument()
+  })
+
   it('enables dependent filters and resets pagination when selecting a programme', async (): Promise<void> => {
     vi.spyOn(swr, 'default').mockReturnValue({
       data: result,
@@ -194,7 +291,7 @@ describe('#CentreSearch', (): void => {
     const user = userEvent.setup()
     render(
       <AppRouterContext.Provider value={router}>
-        <SearchParamsContext.Provider value={new URLSearchParams('q=Unknown')}>
+        <SearchParamsContext.Provider value={new URLSearchParams('q=Unknown&language=tamil&spark=yes')}>
           <CentreSearch />
         </SearchParamsContext.Provider>
       </AppRouterContext.Provider>,

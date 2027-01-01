@@ -39,12 +39,22 @@ describe('GET /api/centres', (): void => {
     expect(logger.info).toHaveBeenCalledExactlyOnceWith('[GET /api/centres] has been hit with the following parameters', {
       method: 'GET',
       path: '/api/centres',
-      params: { q: 'bedok', page: null, programme: null, month: null, vacancy: null },
+      params: { q: 'bedok', page: null, programme: null, month: null, vacancy: null, language: null, spark: null },
     })
     expect(response.status).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(await response.json()).toEqual({
-      centres: [{ id: 1, code: 'C1', name: 'Example Preschool', address: '1 Bedok Road', postalCode: '012345' }],
+      centres: [
+        {
+          id: 1,
+          code: 'C1',
+          name: 'Example Preschool',
+          address: '1 Bedok Road',
+          postalCode: '012345',
+          languages: [],
+          sparkCertified: null,
+        },
+      ],
       total: 1,
       page: 1,
       pageSize: 12,
@@ -60,7 +70,7 @@ describe('GET /api/centres', (): void => {
     expect(logger.info).toHaveBeenCalledExactlyOnceWith('[GET /api/centres] has been hit with the following parameters', {
       method: 'GET',
       path: '/api/centres',
-      params: { q: null, page: '-1', programme: null, month: null, vacancy: null },
+      params: { q: null, page: '-1', programme: null, month: null, vacancy: null, language: null, spark: null },
     })
     expect(response.status).toBe(400)
     expect(await response.json()).toHaveProperty('error')
@@ -78,11 +88,11 @@ describe('GET /api/centres', (): void => {
       error,
       method: 'GET',
       path: '/api/centres',
-      params: { q: null, page: null, programme: null, month: null, vacancy: null },
+      params: { q: null, page: null, programme: null, month: null, vacancy: null, language: null, spark: null },
     })
   })
 
-  it('combines search with the selected programme, month and vacancy status and logs all parameters', async (): Promise<void> => {
+  it('combines search with all filters and logs the allowlisted parameters', async (): Promise<void> => {
     const snapshot: EcdaSnapshot = {
       datasetId: DATASET_ID,
       sourceUrl: DATASET_URL,
@@ -98,6 +108,8 @@ describe('GET /api/centres', (): void => {
           last_updated: null,
           infant_vacancy_current_month: 'Full',
           infant_vacancy_next_month: 'Available',
+          second_languages_offered: 'Chinese|Malay',
+          spark_certified: 'No',
         }),
         centreSchema.parse({
           _id: 2,
@@ -112,16 +124,20 @@ describe('GET /api/centres', (): void => {
       ],
     }
     vi.spyOn(centresService, 'readSnapshot').mockResolvedValue(snapshot)
-    const response = await GET(new Request('http://localhost/api/centres?q=bedok&programme=infant&month=next_month&vacancy=Available'))
+    const response = await GET(
+      new Request(
+        'http://localhost/api/centres?q=bedok&programme=infant&month=next_month&vacancy=Available&language=chinese&spark=no&ignored=secret',
+      ),
+    )
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({
       total: 1,
-      centres: [{ id: 1, name: 'Bedok Preschool', vacancy: 'Available' }],
+      centres: [{ id: 1, name: 'Bedok Preschool', vacancy: 'Available', languages: ['Chinese', 'Malay'], sparkCertified: false }],
     })
     expect(logger.info).toHaveBeenCalledExactlyOnceWith('[GET /api/centres] has been hit with the following parameters', {
       method: 'GET',
       path: '/api/centres',
-      params: { q: 'bedok', page: null, programme: 'infant', month: 'next_month', vacancy: 'Available' },
+      params: { q: 'bedok', page: null, programme: 'infant', month: 'next_month', vacancy: 'Available', language: 'chinese', spark: 'no' },
     })
   })
 
@@ -131,6 +147,8 @@ describe('GET /api/centres', (): void => {
     'programme=pg&vacancy=Not%20Applicable',
     'vacancy=Available',
     'month=next_month',
+    'language=invalid',
+    'spark=unknown',
   ])('rejects invalid filter combinations before reading data: %s', async (query: string): Promise<void> => {
     const read = vi.spyOn(centresService, 'readSnapshot')
     const response = await GET(new Request(`http://localhost/api/centres?${query}`))

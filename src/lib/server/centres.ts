@@ -1,7 +1,7 @@
 import filesystem from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { snapshotSchema } from '~/schema/index.ts'
-import { VACANCY_STATUSES } from '~/constants/index.ts'
+import { DEFAULT_CENTRE_FILTERS, VACANCY_STATUSES } from '~/constants/index.ts'
 import type {
   Centre,
   CentreFilters,
@@ -15,6 +15,19 @@ import type {
 
 const getVacancy = (centre: Centre, programme: Programme, month: VacancyMonth): VacancyStatus | null =>
   VACANCY_STATUSES.find((status: VacancyStatus): boolean => status === centre[`${programme}_vacancy_${month}`]) ?? null
+
+const getLanguages = (centre: Centre): string[] =>
+  (centre.second_languages_offered ?? '')
+    .split('|')
+    .map((language: string): string => language.trim())
+    .filter((language: string): boolean => language !== '')
+
+const getSparkCertification = (centre: Centre): boolean | null => {
+  const status = centre.spark_certified?.toLowerCase()
+  if (status === 'yes') return true
+  if (status === 'no') return false
+  return null
+}
 
 export const readSnapshot = async (): Promise<EcdaSnapshot> => {
   const contents = await filesystem.readFile(resolve(process.cwd(), 'data/ecda-centres.json'), 'utf8')
@@ -32,7 +45,7 @@ export const searchCentres = (
   snapshot: EcdaSnapshot,
   query: string,
   requestedPage: number,
-  filters: CentreFilters = { programme: '', month: 'current_month', vacancy: '' },
+  filters: CentreFilters = DEFAULT_CENTRE_FILTERS,
 ): CentresSearchResponse => {
   const normalizedQuery = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-SG')
   const matches = snapshot.centres
@@ -45,6 +58,14 @@ export const searchCentres = (
         ),
     )
     .filter((centre: Centre): boolean => {
+      if (
+        filters.language &&
+        !getLanguages(centre).some((language: string): boolean =>
+          filters.language === 'others' ? /^others\s*:/i.test(language) : language.toLocaleLowerCase('en-SG') === filters.language,
+        )
+      )
+        return false
+      if (filters.spark && getSparkCertification(centre) !== (filters.spark === 'yes')) return false
       if (!filters.programme) return true
       const status = getVacancy(centre, filters.programme, filters.month)
       return status !== null && (filters.vacancy === '' || status === filters.vacancy)
@@ -65,6 +86,8 @@ export const searchCentres = (
       name: centre.centre_name,
       address: centre.centre_address,
       postalCode: centre.postal_code,
+      languages: getLanguages(centre),
+      sparkCertified: getSparkCertification(centre),
       ...(filters.programme ? { vacancy: getVacancy(centre, filters.programme, filters.month) ?? undefined } : {}),
     })),
     total: matches.length,

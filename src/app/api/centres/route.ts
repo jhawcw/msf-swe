@@ -13,6 +13,8 @@ export const GET = async (request: Request): Promise<NextResponse<CentresSearchR
     programme: params.get('programme'),
     month: params.get('month'),
     vacancy: params.get('vacancy'),
+    language: params.get('language'),
+    spark: params.get('spark'),
   }
   logger.info('[GET /api/centres] has been hit with the following parameters', {
     method: request.method,
@@ -25,6 +27,8 @@ export const GET = async (request: Request): Promise<NextResponse<CentresSearchR
     programme: params.get('programme') ?? undefined,
     month: params.get('month') ?? undefined,
     vacancy: params.get('vacancy') ?? undefined,
+    language: params.get('language') ?? undefined,
+    spark: params.get('spark') ?? undefined,
   })
   if (!parsed.success) {
     return NextResponse.json(

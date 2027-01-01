@@ -572,6 +572,10 @@ h1 span {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
+.preference-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
 .filter-control label {
   display: block;
   font-size: 12px;
@@ -605,11 +609,33 @@ h1 span {
   justify-content: space-between;
   margin-top: 13px;
 }
-.filter-help p {
+.filter-help p,
+.preference-help {
   color: var(--muted);
   font-size: 11px;
   line-height: 1.7;
   margin: 0;
+}
+.preference-help {
+  margin-top: 12px;
+}
+.card-preferences {
+  margin-top: 16px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.card-preferences p {
+  margin: 0 0 8px;
+}
+.certification-badge {
+  display: inline-block;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 4px 9px;
+  background: #f3f6f2;
+  font-weight: 600;
 }
 .card-vacancy {
   display: flex;

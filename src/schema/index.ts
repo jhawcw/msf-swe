@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DATASET_ID, DATASET_URL, PROGRAMMES, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
+import { DATASET_ID, DATASET_URL, LANGUAGES, PROGRAMMES, SPARK_FILTERS, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
 import type { CentreFilters } from '~/types/index.ts'
 
 const text = z
@@ -50,6 +50,8 @@ export const centreFiltersSchema = z
     programme: z.enum(PROGRAMMES).or(z.literal('')).default(''),
     month: z.enum(VACANCY_MONTHS).default('current_month'),
     vacancy: z.enum(VACANCY_STATUSES).or(z.literal('')).default(''),
+    language: z.enum(LANGUAGES).or(z.literal('')).default(''),
+    spark: z.enum(SPARK_FILTERS).or(z.literal('')).default(''),
   })
   .refine((filters: CentreFilters): boolean => filters.programme !== '' || (filters.month === 'current_month' && filters.vacancy === ''), {
     message: 'Select a programme before filtering month or vacancy.',

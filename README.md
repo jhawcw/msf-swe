@@ -5,8 +5,8 @@ A Next.js App Router and TypeScript project using ECDA's
 from data.gov.sg.
 
 Current scope: automated dataset ingestion, responsive preschool search, and
-programme/month/vacancy filters.
-Language filters, centre details, comparison, and AWS infrastructure
+programme/month/vacancy and second-language/SPARK filters.
+Centre details, comparison, and AWS infrastructure
 are not implemented yet. Planned features are in [jason-specs.md](./jason-specs.md).
 
 ## Requirements
@@ -72,6 +72,30 @@ native form controls and Lucide icons.
   programme return 400 before reading the snapshot. Response summaries include
   `vacancy` only when filtering a programme.
 
+## Second-language and SPARK preferences
+
+- These filters work independently of programme selection and combine with search,
+  programme, month, and vacancy using AND. Changes reset pagination; search, area
+  pills, pagination, and reloads retain all active preferences.
+- Language refers specifically to `second_languages_offered`. Options are Chinese,
+  Malay, Tamil, and Other languages (as reported). Pipe-separated entries are
+  trimmed and matched as complete tokens, case-insensitively. Selecting Chinese
+  does not match text such as `Others: ARABIChinese`.
+- Other languages groups entries explicitly prefixed `Others:`; it does not
+  attempt to infer individual languages from inconsistent free-text descriptions.
+  Cards show the reported language entries so families can inspect those details.
+- SPARK certified matches the source's `Yes`; Not SPARK certified matches `No`.
+  Missing/unrecognized status is displayed as not reported and matches neither
+  certification filter. All statuses includes those centres.
+- Example: `GET /api/centres?q=woodlands&language=tamil&spark=yes`.
+  Language values are `chinese`, `malay`, `tamil`, `others`; SPARK values are `yes`
+  and `no`. Omitted/empty values mean no preference filter. Invalid values return
+  400 before reading the snapshot.
+- Response summaries include `languages` (reported entries, or an empty array)
+  and `sparkCertified` (`true`, `false`, or `null` for not reported). Cards display
+  both fields even without active filters. Clear filters clears all five filters
+  while keeping the search; deselecting programme retains language and SPARK.
+
 ## Dataset synchronization
 
 Run `npm run data:sync` from the project root to fetch all records using the
@@ -135,6 +159,8 @@ The script exports `runSync` for direct testing and executes it automatically
 only when invoked as the command-line entry point.
 Search tests cover matching, combined filters, filtered pagination, unsupported
 programmes, query validation, snapshot corruption, and API errors.
+Language tests check exact token matching and the Other languages group;
+certification tests keep unknown/missing statuses distinct from uncertified.
 Component unit tests in `src/components/__tests__/` stub SWR
 with `vi.spyOn` to exercise data, loading, empty, and error states, plus search,
 pagination, filter navigation/status display, reset, and retry interactions without network requests.
@@ -157,6 +183,9 @@ simulate a transport failure; no journey supplies fixture response data.
 The vacancy journey verifies that Woodlands Blk 604 changes from Full in the
 source's current month to Limited two months later for Infant care, filters to
 Limited results, and restores filters after reload.
+The preferences journey selects Tamil and SPARK certification, checks exclusion
+of centres without Tamil, exercises a no-match certification choice, combines all
+five filters, and checks card metadata, reload persistence, area pills, and reset.
 They use the real Next.js API and local ECDA snapshot. Run `npm run data:sync`
 before E2E tests (also in CI). The tests themselves make no upstream data.gov.sg
 requests. Tests expect the known Woodlands Blk 604 centre to exist. Install
@@ -173,7 +202,7 @@ stderr, ready for collection by a process manager or AWS CloudWatch.
 Error metadata retains the error name, message, stack, and enumerable properties
 such as filesystem error codes. No log files are written.
 The centre search route logs the request method, path, and the
-`q`/`page`/`programme`/`month`/`vacancy`
+`q`/`page`/`programme`/`month`/`vacancy`/`language`/`spark`
 parameters on entry, including requests that fail validation. Headers and
 unrelated query parameters are not logged.
 

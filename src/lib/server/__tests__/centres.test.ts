@@ -1,9 +1,9 @@
 import filesystem from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readSnapshot, searchCentres } from '~/lib/server/centres.ts'
-import { DATASET_ID, DATASET_URL } from '~/constants/index.ts'
+import { DATASET_ID, DATASET_URL, DEFAULT_CENTRE_FILTERS } from '~/constants/index.ts'
 import { centreSchema, searchQuerySchema } from '~/schema/index.ts'
-import type { Centre, EcdaSnapshot, Programme, VacancyMonth, VacancyStatus } from '~/types/index.ts'
+import type { Centre, EcdaSnapshot, Language, Programme, VacancyMonth, VacancyStatus } from '~/types/index.ts'
 
 const snapshot: EcdaSnapshot = {
   datasetId: DATASET_ID,
@@ -21,6 +21,8 @@ const snapshot: EcdaSnapshot = {
       infant_vacancy_current_month: 'Not Applicable',
       infant_vacancy_next_month: 'Not Applicable',
       pg_vacancy_current_month: 'Available',
+      second_languages_offered: 'Malay|Others: ARABIC',
+      spark_certified: null,
     }),
     centreSchema.parse({
       _id: 2,
@@ -32,6 +34,8 @@ const snapshot: EcdaSnapshot = {
       infant_vacancy_current_month: 'Full',
       infant_vacancy_next_month: 'Limited',
       k2_vacancy_seventh_month: 'Available',
+      second_languages_offered: 'Chinese|Malay',
+      spark_certified: 'No',
     }),
     centreSchema.parse({
       _id: 1,
@@ -43,6 +47,8 @@ const snapshot: EcdaSnapshot = {
       infant_vacancy_current_month: 'Available',
       infant_vacancy_next_month: 'Full',
       k2_vacancy_seventh_month: 'Full',
+      second_languages_offered: 'Chinese|Tamil',
+      spark_certified: 'Yes',
     }),
   ],
 }
@@ -52,6 +58,78 @@ afterEach((): void => {
 })
 
 describe('#searchCentres', (): void => {
+  it.each<[Language, number[]]>([
+    ['chinese', [1, 2]],
+    ['malay', [2, 3]],
+    ['tamil', [1]],
+    ['others', [3]],
+  ])('matches reported second language %s independently of programme selection', (language: Language, ids: number[]): void => {
+    expect(
+      searchCentres(snapshot, '', 1, { ...DEFAULT_CENTRE_FILTERS, language }).centres.map((centre: { id: number }): number => centre.id),
+    ).toEqual(ids)
+  })
+
+  it.each<[string | null, number]>([
+    [null, 0],
+    ['', 0],
+    ['Others: ARABIChinese', 0],
+    ['Others: Chinese', 0],
+    [' chinese | MALAY |Others: Japanese ', 1],
+  ])('matches complete language tokens, ignoring case and whitespace: %s', (language: string | null, total: number): void => {
+    const source: EcdaSnapshot = {
+      ...snapshot,
+      recordCount: 1,
+      centres: [centreSchema.parse({ ...snapshot.centres[2], second_languages_offered: language })],
+    }
+    expect(searchCentres(source, '', 1, { ...DEFAULT_CENTRE_FILTERS, language: 'chinese' }).total).toBe(total)
+    expect(searchCentres(source, '', 1).total).toBe(1)
+  })
+
+  it('combines language and certification with text, programme, month, and vacancy', (): void => {
+    expect(
+      searchCentres(snapshot, 'Tampines', 1, {
+        ...DEFAULT_CENTRE_FILTERS,
+        programme: 'infant',
+        month: 'next_month',
+        vacancy: 'Limited',
+        language: 'malay',
+        spark: 'no',
+      }),
+    ).toMatchObject({
+      total: 1,
+      centres: [{ id: 2, languages: ['Chinese', 'Malay'], sparkCertified: false, vacancy: 'Limited' }],
+    })
+    expect(
+      searchCentres(snapshot, 'Tampines', 1, {
+        ...DEFAULT_CENTRE_FILTERS,
+        programme: 'infant',
+        month: 'next_month',
+        vacancy: 'Limited',
+        language: 'malay',
+        spark: 'yes',
+      }).total,
+    ).toBe(0)
+    expect(searchCentres(snapshot, '', 1, { ...DEFAULT_CENTRE_FILTERS, spark: 'yes' })).toMatchObject({
+      total: 1,
+      centres: [{ id: 1, sparkCertified: true }],
+    })
+    expect(searchCentres(snapshot, '', 1, { ...DEFAULT_CENTRE_FILTERS, spark: 'no' })).toMatchObject({
+      total: 1,
+      centres: [{ id: 2, sparkCertified: false }],
+    })
+  })
+
+  it.each([null, '', 'Unknown'])('does not treat missing or unknown SPARK status as uncertified: %s', (status: string | null): void => {
+    const source: EcdaSnapshot = {
+      ...snapshot,
+      recordCount: 1,
+      centres: [centreSchema.parse({ ...snapshot.centres[0], spark_certified: status, second_languages_offered: null })],
+    }
+    expect(searchCentres(source, '', 1, { ...DEFAULT_CENTRE_FILTERS, spark: 'no' }).total).toBe(0)
+    expect(searchCentres(source, '', 1, { ...DEFAULT_CENTRE_FILTERS, spark: 'yes' }).total).toBe(0)
+    expect(searchCentres(source, '', 1)).toMatchObject({ total: 1, centres: [{ sparkCertified: null, languages: [] }] })
+  })
+
   it.each<[Programme, VacancyMonth, VacancyStatus | '', number[]]>([
     ['infant', 'current_month', '', [1, 2]],
     ['infant', 'current_month', 'Available', [1]],
@@ -61,16 +139,23 @@ describe('#searchCentres', (): void => {
     ['k2', 'seventh_month', 'Available', [2]],
   ])('filters %s in %s with status %s', (programme: Programme, month: VacancyMonth, vacancy: VacancyStatus | '', ids: number[]): void => {
     expect(
-      searchCentres(snapshot, '', 1, { programme, month, vacancy }).centres.map((centre: { id: number }): number => centre.id),
+      searchCentres(snapshot, '', 1, { ...DEFAULT_CENTRE_FILTERS, programme, month, vacancy }).centres.map(
+        (centre: { id: number }): number => centre.id,
+      ),
     ).toEqual(ids)
   })
 
   it('combines text and filters, and returns the selected programme/month status on cards', (): void => {
-    expect(searchCentres(snapshot, 'Tampines', 1, { programme: 'infant', month: 'next_month', vacancy: 'Limited' })).toMatchObject({
+    expect(
+      searchCentres(snapshot, 'Tampines', 1, { ...DEFAULT_CENTRE_FILTERS, programme: 'infant', month: 'next_month', vacancy: 'Limited' }),
+    ).toMatchObject({
       total: 1,
       centres: [{ id: 2, vacancy: 'Limited' }],
     })
-    expect(searchCentres(snapshot, 'Alpha', 1, { programme: 'infant', month: 'next_month', vacancy: 'Limited' }).total).toBe(0)
+    expect(
+      searchCentres(snapshot, 'Alpha', 1, { ...DEFAULT_CENTRE_FILTERS, programme: 'infant', month: 'next_month', vacancy: 'Limited' })
+        .total,
+    ).toBe(0)
   })
 
   it.each([null, 'Not Applicable', 'Unknown', ''])('does not claim programme support for status %s', (status: string | null): void => {
@@ -79,11 +164,13 @@ describe('#searchCentres', (): void => {
       recordCount: 1,
       centres: [centreSchema.parse({ ...snapshot.centres[0], infant_vacancy_current_month: status })],
     }
-    expect(searchCentres(unknown, '', 1, { programme: 'infant', month: 'current_month', vacancy: '' }).total).toBe(0)
+    expect(
+      searchCentres(unknown, '', 1, { ...DEFAULT_CENTRE_FILTERS, programme: 'infant', month: 'current_month', vacancy: '' }).total,
+    ).toBe(0)
     expect(searchCentres(unknown, '', 1).total).toBe(1)
   })
 
-  it('paginates after applying programme and vacancy filters', (): void => {
+  it('paginates after applying programme/vacancy or language/certification filters', (): void => {
     const larger: EcdaSnapshot = {
       ...snapshot,
       recordCount: 25,
@@ -96,14 +183,24 @@ describe('#searchCentres', (): void => {
           postal_code: '012345',
           last_updated: null,
           infant_vacancy_current_month: index % 2 === 0 ? 'Available' : 'Full',
+          second_languages_offered: index < 12 ? 'Chinese' : 'Malay|Tamil',
+          spark_certified: index < 12 ? 'No' : 'Yes',
         }),
       ),
     }
-    expect(searchCentres(larger, 'Bedok', 2, { programme: 'infant', month: 'current_month', vacancy: 'Available' })).toMatchObject({
+    expect(
+      searchCentres(larger, 'Bedok', 2, { ...DEFAULT_CENTRE_FILTERS, programme: 'infant', month: 'current_month', vacancy: 'Available' }),
+    ).toMatchObject({
       total: 13,
       totalPages: 2,
       page: 2,
       centres: [{ id: 25, vacancy: 'Available' }],
+    })
+    expect(searchCentres(larger, 'Bedok', 2, { ...DEFAULT_CENTRE_FILTERS, language: 'malay', spark: 'yes' })).toMatchObject({
+      total: 13,
+      totalPages: 2,
+      page: 2,
+      centres: [{ id: 25, languages: ['Malay', 'Tamil'], sparkCertified: true }],
     })
   })
 

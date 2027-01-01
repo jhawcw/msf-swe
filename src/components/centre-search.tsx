@@ -5,13 +5,26 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { ChangeEvent, FormEvent, ReactElement } from 'react'
 import useSWR from 'swr'
-import { MONTH_LABELS, PROGRAMMES, PROGRAMME_LABELS, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
+import {
+  DEFAULT_CENTRE_FILTERS,
+  LANGUAGES,
+  LANGUAGE_LABELS,
+  MONTH_LABELS,
+  PROGRAMMES,
+  PROGRAMME_LABELS,
+  SPARK_FILTERS,
+  SPARK_LABELS,
+  VACANCY_MONTHS,
+  VACANCY_STATUSES,
+} from '~/constants/index.ts'
 import type {
   ApiError,
   CentresSearchResponse,
   CentreSummary,
+  Language,
   Programme,
   RawCentreFilters,
+  SparkFilter,
   VacancyMonth,
   VacancyStatus,
 } from '~/types/index.ts'
@@ -37,14 +50,23 @@ const CentreSearch = (): ReactElement => {
     programme: params.get('programme') ?? '',
     month: params.get('month') ?? 'current_month',
     vacancy: params.get('vacancy') ?? '',
+    language: params.get('language') ?? '',
+    spark: params.get('spark') ?? '',
   }
   const selectedProgramme = PROGRAMMES.find((programme: Programme): boolean => programme === filters.programme)
   const selectedMonth = VACANCY_MONTHS.find((month: VacancyMonth): boolean => month === filters.month)
-  const hasFilters = filters.programme !== '' || filters.month !== 'current_month' || filters.vacancy !== ''
+  const hasFilters =
+    filters.programme !== '' ||
+    filters.month !== 'current_month' ||
+    filters.vacancy !== '' ||
+    filters.language !== '' ||
+    filters.spark !== ''
   const apiParams = new URLSearchParams({ q: query, page: requestedPage })
   if (filters.programme) apiParams.set('programme', filters.programme)
   if (filters.month !== 'current_month') apiParams.set('month', filters.month)
   if (filters.vacancy) apiParams.set('vacancy', filters.vacancy)
+  if (filters.language) apiParams.set('language', filters.language)
+  if (filters.spark) apiParams.set('spark', filters.spark)
   const { data, error, isLoading, mutate } = useSWR<CentresSearchResponse, Error>(`/api/centres?${apiParams}`, fetchCentres, {
     shouldRetryOnError: false,
     revalidateOnFocus: false,
@@ -57,6 +79,8 @@ const CentreSearch = (): ReactElement => {
     if (nextFilters.programme) nextParams.set('programme', nextFilters.programme)
     if (nextFilters.month !== 'current_month') nextParams.set('month', nextFilters.month)
     if (nextFilters.vacancy) nextParams.set('vacancy', nextFilters.vacancy)
+    if (nextFilters.language) nextParams.set('language', nextFilters.language)
+    if (nextFilters.spark) nextParams.set('spark', nextFilters.spark)
     router.push(nextParams.size ? `/?${nextParams}` : '/', { scroll: false })
   }
 
@@ -218,17 +242,55 @@ const CentreSearch = (): ReactElement => {
                   </select>
                 </div>
               </div>
+              <div className='filter-controls preference-controls'>
+                <div className='filter-control'>
+                  <label htmlFor='language-filter'>Second language</label>
+                  <select
+                    id='language-filter'
+                    value={filters.language}
+                    aria-describedby='preference-help'
+                    onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
+                      navigate(query, 1, { ...filters, language: event.target.value })
+                    }
+                  >
+                    <option value=''>All languages</option>
+                    {LANGUAGES.map((language: Language): ReactElement => (
+                      <option key={language} value={language}>
+                        {LANGUAGE_LABELS[language]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className='filter-control'>
+                  <label htmlFor='spark-filter'>SPARK certification</label>
+                  <select
+                    id='spark-filter'
+                    value={filters.spark}
+                    aria-describedby='preference-help'
+                    onChange={(event: ChangeEvent<HTMLSelectElement>): void =>
+                      navigate(query, 1, { ...filters, spark: event.target.value })
+                    }
+                  >
+                    <option value=''>Any certification status</option>
+                    {SPARK_FILTERS.map((spark: SparkFilter): ReactElement => (
+                      <option key={spark} value={spark}>
+                        {SPARK_LABELS[spark]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <p className='preference-help' id='preference-help'>
+                Languages are reported second languages. Other languages groups entries labelled Others by the source. Missing SPARK status
+                is not treated as uncertified.
+              </p>
               <div className='filter-help'>
                 <p id='filter-help'>
                   Choose a programme to filter its vacancies. Months are relative to the source report, not today. Statuses are indicative,
                   not confirmed places.
                 </p>
                 {hasFilters && (
-                  <button
-                    className='text-button'
-                    type='button'
-                    onClick={(): void => navigate(query, 1, { programme: '', month: 'current_month', vacancy: '' })}
-                  >
+                  <button className='text-button' type='button' onClick={(): void => navigate(query, 1, DEFAULT_CENTRE_FILTERS)}>
                     Clear filters
                   </button>
                 )}
@@ -270,11 +332,7 @@ const CentreSearch = (): ReactElement => {
               >
                 Retry
               </button>
-              <button
-                className='button button-secondary'
-                type='button'
-                onClick={(): void => navigate('', 1, { programme: '', month: 'current_month', vacancy: '' })}
-              >
+              <button className='button button-secondary' type='button' onClick={(): void => navigate('', 1, DEFAULT_CENTRE_FILTERS)}>
                 Reset search
               </button>
             </div>
@@ -293,11 +351,7 @@ const CentreSearch = (): ReactElement => {
               <Search size={32} aria-hidden='true' />
               <h3>No centres found just yet</h3>
               <p>Try a shorter centre name, a nearby street, or check the postal code.</p>
-              <button
-                type='button'
-                className='button button-primary'
-                onClick={(): void => navigate('', 1, { programme: '', month: 'current_month', vacancy: '' })}
-              >
+              <button type='button' className='button button-primary' onClick={(): void => navigate('', 1, DEFAULT_CENTRE_FILTERS)}>
                 Explore all centres
               </button>
             </div>
@@ -324,6 +378,18 @@ const CentreSearch = (): ReactElement => {
                     <div className='card-address'>
                       <MapPin size={17} aria-hidden='true' />
                       <p>{centre.address ?? 'Address not provided'}</p>
+                    </div>
+                    <div className='card-preferences'>
+                      <p>
+                        <strong>Second languages:</strong> {centre.languages.length > 0 ? centre.languages.join(' · ') : 'Not reported'}
+                      </p>
+                      <span className='certification-badge'>
+                        {centre.sparkCertified === null
+                          ? 'SPARK status not reported'
+                          : centre.sparkCertified
+                            ? SPARK_LABELS.yes
+                            : SPARK_LABELS.no}
+                      </span>
                     </div>
                     <div className='card-footer'>
                       <span>Singapore {centre.postalCode ?? '· Postal code unavailable'}</span>
