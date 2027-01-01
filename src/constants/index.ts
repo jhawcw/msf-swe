@@ -1,7 +1,23 @@
-import type { CentreFilters, Language, Programme, SparkFilter, VacancyMonth } from '~/types/index.ts'
+import type { CentreFilters, ComparisonFieldOption, Language, Programme, SparkFilter, VacancyMonth } from '~/types/index.ts'
 
 export const DATASET_ID = 'd_696c994c50745b079b3684f0e90ffc53'
 export const DATASET_URL = `https://data.gov.sg/datasets/${DATASET_ID}/view`
+export const MAX_COMPARE_CENTRES = 3
+export const COMPARISON_FIELDS: readonly ComparisonFieldOption[] = [
+  { key: 'code', label: 'Centre code' },
+  { key: 'operator', label: 'Operator' },
+  { key: 'address', label: 'Address' },
+  { key: 'postalCode', label: 'Postal code' },
+  { key: 'languages', label: 'Second languages' },
+  { key: 'sparkCertified', label: 'SPARK certification' },
+  { key: 'weekdayHours', label: 'Weekday hours' },
+  { key: 'saturdayHours', label: 'Saturday hours' },
+  { key: 'extendedHours', label: 'Extended operating hours' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'email', label: 'Email' },
+  { key: 'website', label: 'Website' },
+  { key: 'lastUpdated', label: 'Source record updated' },
+]
 
 export const PROGRAMMES = ['infant', 'pg', 'n1', 'n2', 'k1', 'k2'] as const
 export const VACANCY_MONTHS = [

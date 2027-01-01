@@ -72,8 +72,61 @@ export interface CentreRouteContext {
   params: Promise<CentrePathParams>
 }
 
-export interface CentreDetailsError extends Error {
+export interface ApiRequestError extends Error {
   status?: number
+}
+
+export interface CentresComparisonResponse {
+  centres: CentreDetails[]
+  retrievedAt: string
+  sourceUrl: string
+}
+
+export interface ComparisonSelection {
+  ids: number[]
+  valid: boolean
+  error: string | null
+  href: string
+  toggle: (id: number) => void
+  clear: () => void
+}
+
+export interface ComparisonNotice {
+  selection: string
+  message: string
+}
+
+export interface ComparisonTrayProps {
+  selection: ComparisonSelection
+  centres: readonly CentreSummary[]
+  showCompare?: boolean
+}
+
+export interface ComparisonToggleProps {
+  selection: ComparisonSelection
+  centre: CentreSummary
+}
+
+export type ComparisonField = keyof Pick<
+  CentreDetails,
+  | 'code'
+  | 'operator'
+  | 'address'
+  | 'postalCode'
+  | 'languages'
+  | 'sparkCertified'
+  | 'weekdayHours'
+  | 'saturdayHours'
+  | 'extendedHours'
+  | 'phone'
+  | 'email'
+  | 'website'
+  | 'lastUpdated'
+>
+
+export interface ComparisonFieldOption {
+  key: ComparisonField
+  label: string
 }
 
 export interface ApiError {

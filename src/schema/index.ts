@@ -1,5 +1,14 @@
 import { z } from 'zod'
-import { DATASET_ID, DATASET_URL, LANGUAGES, PROGRAMMES, SPARK_FILTERS, VACANCY_MONTHS, VACANCY_STATUSES } from '~/constants/index.ts'
+import {
+  DATASET_ID,
+  DATASET_URL,
+  LANGUAGES,
+  MAX_COMPARE_CENTRES,
+  PROGRAMMES,
+  SPARK_FILTERS,
+  VACANCY_MONTHS,
+  VACANCY_STATUSES,
+} from '~/constants/index.ts'
 import type { CentreFilters } from '~/types/index.ts'
 
 const text = z
@@ -63,7 +72,18 @@ export const searchQuerySchema = centreFiltersSchema.safeExtend({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
 })
 
-export const centreIdSchema = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+export const centreIdSchema = z.coerce.number<string>().int().positive().max(Number.MAX_SAFE_INTEGER)
+
+export const comparisonSelectionSchema = z
+  .string()
+  .trim()
+  .transform((value: string): string[] => (value === '' ? [] : value.split(',')))
+  .pipe(z.array(centreIdSchema).max(MAX_COMPARE_CENTRES))
+  .refine((ids: number[]): boolean => new Set(ids).size === ids.length, { message: 'Select distinct centres.' })
+
+export const comparisonQuerySchema = z.object({
+  ids: comparisonSelectionSchema.refine((ids: number[]): boolean => ids.length >= 2, { message: 'Select two or three centres.' }),
+})
 
 export const phoneLinkSchema = z
   .string()
