@@ -1,0 +1,53 @@
+import filesystem from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { snapshotSchema } from '~/schema/index.ts'
+import type { Centre, CentresSearchResponse, CentreSummary, EcdaSnapshot } from '~/types/index.ts'
+
+export const readSnapshot = async (): Promise<EcdaSnapshot> => {
+  const contents = await filesystem.readFile(resolve(process.cwd(), 'data/ecda-centres.json'), 'utf8')
+  const snapshot = snapshotSchema.parse(JSON.parse(contents))
+  if (
+    snapshot.recordCount !== snapshot.centres.length ||
+    new Set(snapshot.centres.map((centre: Centre): number => centre._id)).size !== snapshot.recordCount
+  ) {
+    throw new Error('ECDA snapshot has an inconsistent record count or duplicate IDs. Run npm run data:sync.')
+  }
+  return snapshot
+}
+
+export const searchCentres = (snapshot: EcdaSnapshot, query: string, requestedPage: number): CentresSearchResponse => {
+  const normalizedQuery = query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-SG')
+  const matches = snapshot.centres
+    .filter(
+      (centre: Centre): boolean =>
+        normalizedQuery === '' ||
+        [centre.centre_name, centre.centre_address, centre.postal_code].some(
+          (value: string | null): boolean =>
+            value !== null && value.replace(/\s+/g, ' ').toLocaleLowerCase('en-SG').includes(normalizedQuery),
+        ),
+    )
+    .sort(
+      (a: Centre, b: Centre): number =>
+        Number(a.centre_name === null) - Number(b.centre_name === null) ||
+        (a.centre_name ?? '').localeCompare(b.centre_name ?? '', 'en-SG') ||
+        a._id - b._id,
+    )
+  const pageSize = 12
+  const totalPages = Math.ceil(matches.length / pageSize)
+  const page = Math.min(requestedPage, Math.max(totalPages, 1))
+  return {
+    centres: matches.slice((page - 1) * pageSize, page * pageSize).map((centre: Centre): CentreSummary => ({
+      id: centre._id,
+      code: centre.centre_code,
+      name: centre.centre_name,
+      address: centre.centre_address,
+      postalCode: centre.postal_code,
+    })),
+    total: matches.length,
+    page,
+    pageSize,
+    totalPages,
+    retrievedAt: snapshot.retrievedAt,
+    sourceUrl: snapshot.sourceUrl,
+  }
+}
