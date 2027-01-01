@@ -49,3 +49,10 @@ next-env.d.ts
 jason*
 /MSF SWE.pdf
 /AGENTS.md
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
