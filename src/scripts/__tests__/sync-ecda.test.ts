@@ -1,9 +1,11 @@
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
-import { centreSchema } from '~/lib/server/ecda.ts'
+import { centreSchema } from '~/schema/index.ts'
 import type { EcdaSnapshot } from '~/types/index.ts'
 import * as ecdaService from '~/lib/server/ecda.ts'
 import { runSync } from '~/scripts/sync-ecda.ts'
+import { logger } from '~/lib/server/logger.ts'
+import type { Logger } from 'winston'
 
 let syncSnapshotMock: MockInstance<typeof ecdaService.syncSnapshot>
 const originalExitCode = process.exitCode
@@ -11,8 +13,8 @@ const originalExitCode = process.exitCode
 beforeEach((): void => {
   syncSnapshotMock = vi.spyOn(ecdaService, 'syncSnapshot')
   process.exitCode = undefined
-  vi.spyOn(console, 'log').mockImplementation((): void => {})
-  vi.spyOn(console, 'error').mockImplementation((): void => {})
+  vi.spyOn(logger, 'info').mockImplementation((): Logger => logger)
+  vi.spyOn(logger, 'error').mockImplementation((): Logger => logger)
 })
 
 afterEach((): void => {
@@ -43,9 +45,9 @@ describe('sync-ecda script', (): void => {
     await runSync()
 
     expect(syncSnapshotMock).toHaveBeenCalledExactlyOnceWith(resolve(process.cwd(), 'data/ecda-centres.json'))
-    expect(console.log).toHaveBeenCalledWith(`Saved 1 ECDA records to ${resolve(process.cwd(), 'data/ecda-centres.json')}`)
-    expect(console.log).toHaveBeenCalledWith('Retrieved at 2027-01-01T10:00:00.000Z')
-    expect(console.error).not.toHaveBeenCalled()
+    expect(logger.info).toHaveBeenCalledWith(`Saved 1 ECDA records to ${resolve(process.cwd(), 'data/ecda-centres.json')}`)
+    expect(logger.info).toHaveBeenCalledWith('Retrieved at 2027-01-01T10:00:00.000Z')
+    expect(logger.error).not.toHaveBeenCalled()
     expect(process.exitCode).toBeUndefined()
   })
 
@@ -55,9 +57,9 @@ describe('sync-ecda script', (): void => {
 
     await runSync()
 
-    expect(console.error).toHaveBeenCalledExactlyOnceWith('ECDA sync failed:', error)
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('ECDA sync failed:', { error })
     expect(process.exitCode).toBe(1)
     expect(syncSnapshotMock).toHaveBeenCalledExactlyOnceWith(resolve(process.cwd(), 'data/ecda-centres.json'))
-    expect(console.log).not.toHaveBeenCalled()
+    expect(logger.info).not.toHaveBeenCalled()
   })
 })

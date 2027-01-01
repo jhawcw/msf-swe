@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { syncSnapshot } from '~/lib/server/ecda.ts'
+import { logger } from '~/lib/server/logger.ts'
 import type { EcdaSnapshot } from '~/types/index.ts'
 
 export const runSync = async (): Promise<void> => {
@@ -8,10 +9,10 @@ export const runSync = async (): Promise<void> => {
 
   try {
     const snapshot: EcdaSnapshot = await syncSnapshot(outputPath)
-    console.log(`Saved ${snapshot.recordCount} ECDA records to ${outputPath}`)
-    console.log(`Retrieved at ${snapshot.retrievedAt}`)
+    logger.info(`Saved ${snapshot.recordCount} ECDA records to ${outputPath}`)
+    logger.info(`Retrieved at ${snapshot.retrievedAt}`)
   } catch (error: unknown) {
-    console.error('ECDA sync failed:', error)
+    logger.error('ECDA sync failed:', { error })
     process.exitCode = 1
   }
 }
